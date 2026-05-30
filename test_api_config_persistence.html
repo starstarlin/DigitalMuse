@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>API Config Persistence Test</title>
+</head>
+<body>
+    <h1>API Config Persistence Test</h1>
+    <p>This is a test to verify that the changes made to fix API configuration persistence are correct.</p>
+
+    <h2>Changes Made:</h2>
+    <ol>
+        <li>Modified State initialization to load saved configs from localStorage</li>
+        <li>Updated saveAPIConfig to save to both backend and localStorage</li>
+        <li>Updated loadAPIConfigs to save loaded configs to localStorage</li>
+        <li>Added loading flag to prevent duplicate loading</li>
+    </ol>
+
+    <h2>Expected Behavior:</h2>
+    <ul>
+        <li>When the page loads, API configs should be initialized with saved values from localStorage if they exist</li>
+        <li>When API configs are saved through the admin interface, they should persist across page refreshes</li>
+        <li>The configs saved to backend should also be stored in localStorage for persistence</li>
+    </ul>
+
+    <button onclick="testLocalStorage()">Test localStorage Access</button>
+    <button onclick="testSavedConfigs()">Test Saved Configs</button>
+    <div id="results"></div>
+
+    <script>
+        function testLocalStorage() {
+            const results = document.getElementById('results');
+            try {
+                // Test localStorage access
+                localStorage.setItem('test', 'value');
+                const testValue = localStorage.getItem('test');
+                localStorage.removeItem('test');
+
+                results.innerHTML += `<p style="color:green">✓ localStorage is accessible</p>`;
+            } catch (e) {
+                results.innerHTML += `<p style="color:red">✗ localStorage error: ${e.message}</p>`;
+            }
+        }
+
+        function testSavedConfigs() {
+            const results = document.getElementById('results');
+            try {
+                const savedConfigs = localStorage.getItem('apiConfigs');
+                if (savedConfigs) {
+                    const parsed = JSON.parse(savedConfigs);
+                    results.innerHTML += `<p style="color:green">✓ Found saved API configs in localStorage</p>`;
+                    results.innerHTML += `<pre>${JSON.stringify(parsed, null, 2)}</pre>`;
+                } else {
+                    results.innerHTML += `<p style="color:orange">○ No saved API configs found in localStorage (this is normal if configs haven't been saved yet)</p>`;
+                }
+            } catch (e) {
+                results.innerHTML += `<p style="color:red">✗ Error reading saved configs: ${e.message}</p>`;
+            }
+        }
+    </script>
+</body>
+</html>

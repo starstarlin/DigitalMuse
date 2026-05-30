@@ -1,0 +1,2250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DigitalMuse - 数字人制作平台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* === CSS_RESET === */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:'Noto Sans SC','Outfit',sans-serif;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+
+/* === CSS_VARIABLES === */
+:root{
+  --bg-deep:#06060e;--bg-surface:rgba(255,255,255,0.035);--bg-surface-hover:rgba(255,255,255,0.06);
+  --bg-card:rgba(255,255,255,0.04);--bg-card-border:rgba(255,255,255,0.08);
+  --accent-cyan:#00d4ff;--accent-cyan-dim:rgba(0,212,255,0.15);
+  --accent-violet:#8b5cf6;--accent-violet-dim:rgba(139,92,246,0.15);
+  --accent-rose:#f43f5e;--accent-emerald:#10b981;
+  --text-primary:#e8ecf1;--text-secondary:#8892a4;--text-muted:#4a5568;
+  --glass-bg:rgba(12,12,24,0.7);--glass-border:rgba(255,255,255,0.06);
+  --radius:12px;--radius-lg:20px;--radius-sm:8px;
+  --transition:all .25s cubic-bezier(.4,0,.2,1);
+  /* Admin */
+  --admin-primary:#2563eb;--admin-primary-light:#3b82f6;--admin-bg:#f1f5f9;
+  --admin-surface:#ffffff;--admin-text:#1e293b;--admin-text-secondary:#64748b;
+  --admin-border:#e2e8f0;
+}
+
+/* === DARK_THEME_BASE === */
+.app-user{background:var(--bg-deep);color:var(--text-primary);min-height:100vh;position:relative}
+.app-user::before{content:'';position:fixed;top:-20%;left:-10%;width:500px;height:500px;background:radial-gradient(circle,rgba(0,212,255,0.08) 0%,transparent 70%);border-radius:50%;pointer-events:none;z-index:0;animation:orbFloat 20s ease-in-out infinite}
+.app-user::after{content:'';position:fixed;bottom:-15%;right:-5%;width:600px;height:600px;background:radial-gradient(circle,rgba(139,92,246,0.06) 0%,transparent 70%);border-radius:50%;pointer-events:none;z-index:0;animation:orbFloat 25s ease-in-out infinite reverse}
+@keyframes orbFloat{0%,100%{transform:translate(0,0)}25%{transform:translate(40px,-30px)}50%{transform:translate(-20px,40px)}75%{transform:translate(30px,20px)}}
+
+/* === ADMIN_THEME_BASE === */
+.app-admin{background:var(--admin-bg);color:var(--admin-text);min-height:100vh}
+
+/* === UTILITY === */
+.hidden{display:none!important}
+.page{position:relative;z-index:1;min-height:100vh;animation:fadeUp .4s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+
+/* === TOAST === */
+.toast-container{position:fixed;top:24px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:8px}
+.toast{padding:14px 22px;border-radius:var(--radius);font-size:14px;font-weight:500;animation:toastIn .3s ease;backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,0.1);max-width:360px}
+.toast.success{background:rgba(16,185,129,0.15);color:#34d399;border-color:rgba(16,185,129,0.3)}
+.toast.error{background:rgba(244,63,94,0.15);color:#fb7185;border-color:rgba(244,63,94,0.3)}
+.toast.info{background:rgba(0,212,255,0.1);color:var(--accent-cyan);border-color:rgba(0,212,255,0.2)}
+.toast-admin{backdrop-filter:none}
+.toast-admin.success{background:#ecfdf5;color:#059669;border-color:#a7f3d0}
+.toast-admin.error{background:#fef2f2;color:#dc2626;border-color:#fecaca}
+@keyframes toastIn{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:translateX(0)}}
+
+/* === BUTTONS === */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 28px;border-radius:var(--radius);font-size:14px;font-weight:600;cursor:pointer;border:none;transition:var(--transition);letter-spacing:.3px;position:relative;overflow:hidden;font-family:inherit}
+.btn:disabled{opacity:.35;cursor:not-allowed;pointer-events:none}
+.btn-primary{background:linear-gradient(135deg,var(--accent-cyan),#0891b2);color:#000;box-shadow:0 0 20px rgba(0,212,255,0.2)}
+.btn-primary:hover:not(:disabled){box-shadow:0 0 30px rgba(0,212,255,0.35);transform:translateY(-1px)}
+.btn-ghost{background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--bg-card-border)}
+.btn-ghost:hover:not(:disabled){background:var(--bg-surface-hover);border-color:rgba(255,255,255,0.15)}
+.btn-danger{background:rgba(244,63,94,0.12);color:var(--accent-rose);border:1px solid rgba(244,63,94,0.2)}
+.btn-danger:hover{background:rgba(244,63,94,0.2)}
+.btn-sm{padding:8px 18px;font-size:13px}
+.btn-admin{background:var(--admin-primary);color:#fff;border:none;padding:10px 22px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;transition:var(--transition);font-family:inherit}
+.btn-admin:hover{background:var(--admin-primary-light);transform:translateY(-1px)}
+.btn-admin:disabled{opacity:.4;cursor:not-allowed}
+.btn-admin-ghost{background:transparent;color:var(--admin-primary);border:1px solid var(--admin-border);padding:8px 18px;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;transition:var(--transition);font-family:inherit}
+.btn-admin-ghost:hover{border-color:var(--admin-primary);background:rgba(37,99,235,0.04)}
+
+/* === INPUTS === */
+.input-group{display:flex;flex-direction:column;gap:6px}
+.input-group label{font-size:13px;color:var(--text-secondary);font-weight:500}
+.input-dark{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:var(--radius-sm);padding:12px 16px;color:var(--text-primary);font-size:14px;transition:var(--transition);outline:none;font-family:inherit;width:100%}
+.input-dark:focus{border-color:var(--accent-cyan);box-shadow:0 0 0 3px rgba(0,212,255,0.08)}
+.input-dark::placeholder{color:var(--text-muted)}
+textarea.input-dark{resize:vertical;min-height:100px;line-height:1.6}
+.input-admin{background:#fff;border:1px solid var(--admin-border);border-radius:8px;padding:10px 14px;color:var(--admin-text);font-size:14px;transition:var(--transition);outline:none;font-family:inherit;width:100%}
+.input-admin:focus{border-color:var(--admin-primary);box-shadow:0 0 0 3px rgba(37,99,235,0.1)}
+
+/* === MODAL === */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.6);backdrop-filter:blur(8px);z-index:1000;display:flex;align-items:center;justify-content:center;animation:fadeIn .2s ease}
+.modal{background:rgba(16,16,32,0.95);border:1px solid var(--glass-border);border-radius:var(--radius-lg);padding:32px;max-width:520px;width:90%;max-height:85vh;overflow-y:auto;animation:scaleIn .25s ease}
+.modal-admin{background:#fff;border:1px solid var(--admin-border)}
+.modal h3{font-size:18px;font-weight:600;margin-bottom:20px}
+.modal-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:24px}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes scaleIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+
+/* === LOADING === */
+.spinner{width:20px;height:20px;border:2px solid rgba(255,255,255,0.1);border-top-color:var(--accent-cyan);border-radius:50%;animation:spin .6s linear infinite;display:inline-block}
+.spinner-admin{border-color:rgba(37,99,235,0.2);border-top-color:var(--admin-primary)}
+.loading-overlay{position:absolute;inset:0;background:rgba(6,6,14,0.8);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;border-radius:var(--radius-lg);z-index:10;backdrop-filter:blur(4px)}
+.loading-overlay .spinner{width:36px;height:36px;border-width:3px}
+.loading-text{color:var(--text-secondary);font-size:14px}
+
+/* === NAV_HEADER === */
+.nav-header{display:flex;align-items:center;justify-content:space-between;padding:16px 40px;border-bottom:1px solid rgba(255,255,255,0.04);backdrop-filter:blur(12px);position:sticky;top:0;z-index:100;background:rgba(6,6,14,0.8)}
+.nav-logo{font-family:'Outfit',sans-serif;font-size:22px;font-weight:700;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-violet));-webkit-background-clip:text;-webkit-text-fill-color:transparent;cursor:pointer;letter-spacing:-.5px}
+.nav-right{display:flex;align-items:center;gap:16px}
+.nav-user{display:flex;align-items:center;gap:10px;padding:6px 14px;border-radius:40px;background:var(--bg-surface);border:1px solid var(--bg-card-border);cursor:pointer;transition:var(--transition)}
+.nav-user:hover{background:var(--bg-surface-hover)}
+.nav-avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-violet));display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#fff}
+.nav-name{font-size:13px;color:var(--text-secondary)}
+.nav-admin-btn{padding:6px 16px;border-radius:20px;font-size:12px;font-weight:600;color:var(--accent-cyan);border:1px solid rgba(0,212,255,0.25);background:rgba(0,212,255,0.06);cursor:pointer;transition:var(--transition)}
+.nav-admin-btn:hover{background:rgba(0,212,255,0.12);border-color:rgba(0,212,255,0.4)}
+.user-dropdown{position:absolute;top:100%;right:0;margin-top:8px;background:rgba(16,16,32,0.95);border:1px solid var(--glass-border);border-radius:var(--radius);padding:8px;min-width:160px;backdrop-filter:blur(20px)}
+.user-dropdown a{display:block;padding:10px 14px;color:var(--text-secondary);font-size:13px;border-radius:var(--radius-sm);cursor:pointer;transition:var(--transition);text-decoration:none}
+.user-dropdown a:hover{background:var(--bg-surface-hover);color:var(--text-primary)}
+
+/* === STEP_NAV === */
+.step-nav{display:flex;align-items:center;justify-content:center;gap:8px;padding:20px;margin:0 40px}
+.step-item{display:flex;align-items:center;gap:8px}
+.step-dot{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;border:2px solid var(--text-muted);color:var(--text-muted);transition:var(--transition)}
+.step-item.active .step-dot{border-color:var(--accent-cyan);color:var(--accent-cyan);background:var(--accent-cyan-dim);box-shadow:0 0 15px rgba(0,212,255,0.2)}
+.step-item.done .step-dot{border-color:var(--accent-emerald);color:#fff;background:var(--accent-emerald)}
+.step-label{font-size:13px;color:var(--text-muted);font-weight:500;transition:var(--transition)}
+.step-item.active .step-label{color:var(--text-primary)}
+.step-item.done .step-label{color:var(--accent-emerald)}
+.step-line{width:48px;height:2px;background:rgba(255,255,255,0.06);border-radius:1px}
+.step-item.done+.step-line{background:var(--accent-emerald)}
+
+/* PLACEHOLDER - more styles below */
+
+/* TEST ACCOUNT PANEL */
+#test-account-panel .btn-sm {font-size: 11px !important; padding: 5px !important; margin: 0 !important;}
+#test-account-panel { transition: transform 0.2s ease; }
+#test-panel-header { cursor: move; user-select: none; }
+#test-panel-toggle { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; }
+
+/* === LOGIN_PAGE === */
+.login-page{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:20px;position:relative}
+.login-page::before{content:'';position:absolute;top:15%;left:50%;transform:translateX(-50%);width:600px;height:300px;background:radial-gradient(ellipse,rgba(0,212,255,0.1) 0%,transparent 70%);pointer-events:none}
+.login-card{background:rgba(255,255,255,0.025);border:1px solid rgba(255,255,255,0.06);border-radius:var(--radius-lg);padding:48px 40px;width:100%;max-width:420px;position:relative;backdrop-filter:blur(20px)}
+.login-card h1{font-family:'Outfit',sans-serif;font-size:28px;font-weight:700;text-align:center;margin-bottom:4px;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-violet));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.login-card .subtitle{text-align:center;color:var(--text-secondary);font-size:14px;margin-bottom:32px}
+.login-card .input-group{margin-bottom:16px}
+.login-card .btn{width:100%;margin-top:8px}
+.login-tabs{display:flex;gap:0;margin-bottom:28px;background:rgba(255,255,255,0.04);border-radius:var(--radius-sm);padding:3px}
+.login-tab{flex:1;padding:10px;text-align:center;font-size:14px;font-weight:500;color:var(--text-muted);cursor:pointer;border-radius:6px;transition:var(--transition)}
+.login-tab.active{background:rgba(255,255,255,0.08);color:var(--text-primary)}
+.login-footer{text-align:center;margin-top:20px;font-size:13px;color:var(--text-muted)}
+.login-footer a{color:var(--accent-cyan);cursor:pointer;text-decoration:none}
+
+/* === DASHBOARD === */
+.dashboard{padding:32px 40px}
+.dash-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:32px}
+.dash-header h2{font-size:24px;font-weight:600}
+.project-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px}
+.project-card{background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:var(--radius-lg);padding:24px;cursor:pointer;transition:var(--transition);position:relative;overflow:hidden}
+.project-card:hover{border-color:rgba(0,212,255,0.2);transform:translateY(-2px);box-shadow:0 8px 32px rgba(0,0,0,0.3)}
+.project-card .thumb{width:100%;height:160px;border-radius:var(--radius);background:rgba(255,255,255,0.03);margin-bottom:16px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.project-card .thumb img{width:100%;height:100%;object-fit:cover}
+.project-card .thumb svg{width:40px;height:40px;opacity:.2}
+.project-card h4{font-size:15px;font-weight:600;margin-bottom:6px}
+.project-card .meta{font-size:12px;color:var(--text-muted);display:flex;gap:12px}
+.project-new{border-style:dashed;border-color:rgba(255,255,255,0.1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:260px}
+.project-new:hover{border-color:var(--accent-cyan);background:var(--accent-cyan-dim)}
+.project-new .plus{width:48px;height:48px;border-radius:50%;border:2px dashed rgba(255,255,255,0.15);display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--text-muted);transition:var(--transition)}
+.project-new:hover .plus{border-color:var(--accent-cyan);color:var(--accent-cyan)}
+.project-status{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.status-draft{background:rgba(255,255,255,0.06);color:var(--text-secondary)}
+.status-processing{background:rgba(0,212,255,0.1);color:var(--accent-cyan)}
+.status-completed{background:rgba(16,185,129,0.1);color:var(--accent-emerald)}
+.status-failed{background:rgba(244,63,94,0.1);color:var(--accent-rose)}
+
+/* === UPLOAD_STEP === */
+.step-page{padding:0 40px 40px}
+.step-content{max-width:900px;margin:0 auto}
+.upload-zone{border:2px dashed rgba(255,255,255,0.1);border-radius:var(--radius-lg);padding:64px 40px;text-align:center;cursor:pointer;transition:var(--transition);position:relative;overflow:hidden}
+.upload-zone:hover,.upload-zone.dragover{border-color:var(--accent-cyan);background:var(--accent-cyan-dim)}
+.upload-zone svg{width:48px;height:48px;color:var(--text-muted);margin-bottom:16px}
+.upload-zone h3{font-size:16px;font-weight:500;margin-bottom:8px}
+.upload-zone p{font-size:13px;color:var(--text-muted)}
+.upload-preview{margin-top:24px;display:flex;justify-content:center;position:relative}
+.upload-preview img{max-width:320px;max-height:320px;border-radius:var(--radius);border:1px solid var(--bg-card-border);object-fit:contain;cursor:pointer}
+.step-actions{display:flex;justify-content:space-between;margin-top:32px;padding-top:24px;border-top:1px solid rgba(255,255,255,0.04)}
+
+/* === SCENE_STEP === */
+.scene-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin-top:20px}
+.scene-option{padding:20px 16px;border-radius:var(--radius);border:1px solid var(--bg-card-border);background:var(--bg-card);text-align:center;cursor:pointer;transition:var(--transition)}
+.scene-option:hover{border-color:rgba(0,212,255,0.3);background:rgba(0,212,255,0.04)}
+.scene-option.selected{border-color:var(--accent-cyan);background:var(--accent-cyan-dim);box-shadow:0 0 20px rgba(0,212,255,0.1)}
+.scene-option .icon{font-size:28px;margin-bottom:8px}
+.scene-option .label{font-size:13px;font-weight:500}
+.scene-custom{margin-top:16px}
+.compare-view{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px}
+.compare-view .img-box{border-radius:var(--radius);border:1px solid var(--bg-card-border);overflow:hidden;aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.02)}
+.compare-view .img-box img{width:100%;height:100%;object-fit:cover}
+.compare-label{text-align:center;font-size:12px;color:var(--text-muted);margin-top:8px}
+
+/* === CORE_STEP === */
+.core-layout{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.preview-panel{position:relative}
+.preview-panel .preview-img{width:100%;aspect-ratio:3/4;border-radius:var(--radius-lg);border:1px solid var(--bg-card-border);overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.02)}
+.preview-panel .preview-img img{width:100%;height:100%;object-fit:cover}
+.text-panel{display:flex;flex-direction:column;gap:20px}
+.char-count{font-size:12px;color:var(--text-muted);text-align:right;margin-top:4px}
+.ai-check-btn{display:flex;align-items:center;justify-content:center;gap:8px;padding:14px;border-radius:var(--radius);background:linear-gradient(135deg,rgba(139,92,246,0.15),rgba(0,212,255,0.1));border:1px solid rgba(139,92,246,0.2);color:var(--text-primary);font-size:14px;font-weight:600;cursor:pointer;transition:var(--transition);width:100%;font-family:inherit}
+.ai-check-btn:hover{background:linear-gradient(135deg,rgba(139,92,246,0.25),rgba(0,212,255,0.15));border-color:rgba(139,92,246,0.4)}
+.ai-check-btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* Segments */
+.segments-area{margin-top:28px;grid-column:1/-1}
+.segments-area h3{font-size:16px;font-weight:600;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.segment-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.segment-card{background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:var(--radius);padding:18px;position:relative}
+.segment-card .seg-num{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent-cyan-dim);color:var(--accent-cyan);font-size:12px;font-weight:700;margin-bottom:10px}
+.segment-card .seg-duration{position:absolute;top:14px;right:14px;font-size:11px;color:var(--text-muted);background:rgba(255,255,255,0.04);padding:2px 8px;border-radius:10px}
+.segment-card .seg-original{font-size:13px;color:var(--text-muted);text-decoration:line-through;margin-bottom:6px;line-height:1.5}
+.segment-card .seg-revised{font-size:13px;color:var(--text-primary);line-height:1.5;margin-bottom:12px}
+.segment-card .seg-edit{font-size:12px;color:var(--accent-cyan);cursor:pointer;font-weight:500;display:inline-flex;align-items:center;gap:4px}
+.segment-card .seg-edit:hover{text-decoration:underline}
+
+/* Voice */
+.voice-area{margin-top:28px;grid-column:1/-1}
+.voice-area h3{font-size:16px;font-weight:600;margin-bottom:16px}
+.voice-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.voice-opt{padding:18px 16px;border-radius:var(--radius);border:1px solid var(--bg-card-border);background:var(--bg-card);cursor:pointer;transition:var(--transition);text-align:center}
+.voice-opt:hover{border-color:rgba(0,212,255,0.2)}
+.voice-opt.selected{border-color:var(--accent-cyan);background:var(--accent-cyan-dim)}
+.voice-opt .v-icon{font-size:24px;margin-bottom:8px}
+.voice-opt .v-name{font-size:14px;font-weight:500;margin-bottom:4px}
+.voice-opt .v-desc{font-size:12px;color:var(--text-muted)}
+
+/* === QUEUE_STEP === */
+.queue-page-progress{margin-bottom:28px}
+.queue-page-progress .qp-bar{height:8px;background:rgba(255,255,255,0.06);border-radius:4px;overflow:hidden;margin-top:12px}
+.queue-page-progress .qp-fill{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--accent-cyan),var(--accent-violet));transition:width .6s ease}
+.queue-page-progress .qp-info{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.queue-page-progress .qp-label{font-size:13px;color:var(--text-secondary)}
+.queue-page-progress .qp-percent{font-size:20px;font-weight:700;color:var(--accent-cyan);font-family:'Outfit',sans-serif}
+.queue-stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px}
+.queue-stat{padding:8px 16px;border-radius:var(--radius-sm);background:var(--bg-card);border:1px solid var(--bg-card-border);font-size:13px}
+.queue-stat span{font-weight:700;color:var(--accent-cyan)}
+/* Task card grid */
+.task-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+.tcard{background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:var(--radius-lg);overflow:hidden;transition:var(--transition);position:relative;display:flex;flex-direction:column}
+.tcard:hover{border-color:rgba(255,255,255,0.12);box-shadow:0 4px 24px rgba(0,0,0,0.3)}
+.tcard-header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 10px}
+.tcard-num{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text-secondary)}
+.tcard-num i{width:26px;height:26px;border-radius:50%;background:var(--accent-cyan-dim);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:700;color:var(--accent-cyan)}
+.tcard-status{font-size:11px;font-weight:600;padding:3px 10px;border-radius:12px}
+.tcard-status.s-queued{background:rgba(255,255,255,0.06);color:var(--text-secondary)}
+.tcard-status.s-running{background:rgba(0,212,255,0.1);color:var(--accent-cyan)}
+.tcard-status.s-completed{background:rgba(16,185,129,0.12);color:var(--accent-emerald)}
+.tcard-status.s-failed{background:rgba(244,63,94,0.12);color:var(--accent-rose)}
+.tcard-status.s-stopped{background:rgba(255,255,255,0.06);color:var(--text-muted)}
+/* Video area */
+.tcard-video{position:relative;aspect-ratio:16/9;background:rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.tcard-video .placeholder-img{width:100%;height:100%;object-fit:cover;opacity:.35;filter:blur(2px)}
+.tcard-video .video-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.tcard-video .play-btn{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,0.12);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--transition);border:1px solid rgba(255,255,255,0.15)}
+.tcard-video .play-btn:hover{background:rgba(255,255,255,0.2);transform:scale(1.05)}
+.tcard-video .play-btn svg{margin-left:3px}
+.tcard-video .vid-progress-ring{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.tcard-video .vid-progress-text{font-size:16px;font-weight:700;color:#fff;font-family:'Outfit',sans-serif;text-shadow:0 1px 6px rgba(0,0,0,0.5)}
+.tcard-video .vid-phase{font-size:12px;color:rgba(255,255,255,0.7);text-shadow:0 1px 4px rgba(0,0,0,0.4)}
+.tcard-video .completed-badge{width:56px;height:56px;border-radius:50%;background:rgba(16,185,129,0.2);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px);border:1px solid rgba(16,185,129,0.3)}
+.tcard-video .failed-icon{width:56px;height:56px;border-radius:50%;background:rgba(244,63,94,0.15);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px);border:1px solid rgba(244,63,94,0.25)}
+.tcard-video .stopped-icon{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.1)}
+/* Video mini progress bar overlayed at bottom */
+.tcard-video .vid-bar{position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(255,255,255,0.08)}
+.tcard-video .vid-bar-fill{height:100%;transition:width .5s ease}
+.tcard-video .vid-bar-fill.running{background:linear-gradient(90deg,var(--accent-cyan),var(--accent-violet));animation:shimmer 2s linear infinite;background-size:200% 100%}
+.tcard-video .vid-bar-fill.completed{background:var(--accent-emerald)}
+.tcard-video .vid-bar-fill.failed{background:var(--accent-rose)}
+/* Card body */
+.tcard-body{padding:14px 18px;flex:1;display:flex;flex-direction:column}
+.tcard-text{font-size:13px;color:var(--text-secondary);line-height:1.6;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:8px;flex:1}
+.tcard-meta{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--text-muted);margin-bottom:12px}
+.tcard-meta span{display:flex;align-items:center;gap:4px}
+/* Card actions */
+.tcard-actions{display:flex;gap:8px;flex-wrap:wrap}
+.tcard-actions .btn{flex:1;min-width:0;padding:9px 8px;font-size:12px}
+.merge-area{margin-top:24px;padding:20px 24px;background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:var(--radius-lg);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.merge-area p{font-size:14px;color:var(--text-secondary)}
+
+/* === ADMIN === */
+.admin-layout{display:flex;min-height:100vh}
+.admin-sidebar{width:240px;background:var(--admin-surface);border-right:1px solid var(--admin-border);padding:20px 0;flex-shrink:0}
+.admin-sidebar .logo{padding:0 20px 20px;font-family:'Outfit',sans-serif;font-size:20px;font-weight:700;color:var(--admin-primary);border-bottom:1px solid var(--admin-border);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.admin-nav a{display:flex;align-items:center;gap:10px;padding:12px 20px;font-size:14px;color:var(--admin-text-secondary);cursor:pointer;transition:var(--transition);text-decoration:none;border-left:3px solid transparent}
+.admin-nav a:hover{background:rgba(37,99,235,0.04);color:var(--admin-text)}
+.admin-nav a.active{color:var(--admin-primary);background:rgba(37,99,235,0.06);border-left-color:var(--admin-primary);font-weight:600}
+.admin-main{flex:1;padding:28px 32px;overflow-y:auto}
+.admin-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
+.admin-header h2{font-size:22px;font-weight:700;color:var(--admin-text)}
+.admin-card{background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:12px;padding:24px;margin-bottom:20px}
+.admin-card h3{font-size:16px;font-weight:600;color:var(--admin-text);margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--admin-border)}
+.admin-table{width:100%;border-collapse:collapse}
+.admin-table th{text-align:left;padding:12px 16px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--admin-text-secondary);border-bottom:2px solid var(--admin-border);background:var(--admin-bg)}
+.admin-table td{padding:14px 16px;font-size:14px;border-bottom:1px solid var(--admin-border);color:var(--admin-text)}
+.admin-table tr:hover td{background:rgba(37,99,235,0.02)}
+.admin-badge{display:inline-flex;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.badge-active{background:#ecfdf5;color:#059669}
+.badge-disabled{background:#fef2f2;color:#dc2626}
+.badge-admin{background:#eff6ff;color:#2563eb}
+.badge-user{background:#f1f5f9;color:#64748b}
+.admin-toggle{width:40px;height:22px;border-radius:11px;background:#cbd5e1;position:relative;cursor:pointer;transition:var(--transition);border:none}
+.admin-toggle.on{background:var(--admin-primary)}
+.admin-toggle::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:var(--transition);box-shadow:0 1px 3px rgba(0,0,0,0.15)}
+.admin-toggle.on::after{left:20px}
+.admin-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.admin-form-grid .input-group{margin-bottom:0}
+.admin-form-row{display:flex;gap:12px;align-items:flex-end}
+.admin-search{display:flex;gap:12px;margin-bottom:20px}
+.admin-search .input-admin{max-width:320px}
+
+/* === PROFILE_PAGE === */
+.profile-card{max-width:520px;margin:0 auto;background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:var(--radius-lg);padding:36px}
+.profile-avatar{width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-violet));display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:700;color:#fff;margin:0 auto 24px}
+.profile-card .input-group{margin-bottom:16px}
+
+/* Admin mobile nav */
+.admin-mobile-nav{display:none;padding:12px 16px;background:var(--admin-surface);border-bottom:1px solid var(--admin-border);position:sticky;top:0;z-index:50}
+.admin-mobile-toggle{background:none;border:1px solid var(--admin-border);border-radius:8px;padding:8px 14px;font-size:13px;font-weight:500;color:var(--admin-text);cursor:pointer;display:flex;align-items:center;gap:6px;font-family:inherit}
+.admin-mobile-menu{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.admin-mobile-menu a{padding:8px 14px;border-radius:8px;font-size:13px;color:var(--admin-text-secondary);background:var(--admin-bg);cursor:pointer;text-decoration:none;border:1px solid var(--admin-border);transition:var(--transition)}
+.admin-mobile-menu a.active{background:rgba(37,99,235,0.08);color:var(--admin-primary);border-color:var(--admin-primary)}
+.admin-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+/* === RESPONSIVE === */
+@media(max-width:768px){
+  .nav-header{padding:12px 16px}
+  .dashboard,.step-page{padding:16px}
+  .core-layout{grid-template-columns:1fr}
+  .task-grid{grid-template-columns:1fr}
+  .admin-sidebar{display:none}
+  .admin-mobile-nav{display:block}
+  .admin-main{padding:16px}
+  .compare-view{grid-template-columns:1fr}
+  .admin-form-grid{grid-template-columns:1fr}
+  .admin-table{min-width:600px}
+}
+</style>
+</head>
+<body>
+<!-- APP CONTAINER -->
+<div id="app"></div>
+
+<!-- TOAST CONTAINER -->
+<div class="toast-container" id="toasts"></div>
+
+<script>
+/* ================================================================
+   STATE MANAGEMENT
+   ================================================================ */
+const State = {
+  currentPage: 'login',
+  loginTab: 'login',
+  user: null,
+  isAdmin: false,
+  // Project
+  projects: [],
+  currentProject: null,
+  currentStep: 1,
+  uploadedImage: null,
+  uploadedImageName: '',
+  selectedScene: null,
+  customScene: '',
+  sceneGenerated: false,
+  processedImage: null,
+  // Core step
+  scriptText: '',
+  actionText: '',
+  segments: [],
+  segmentsGenerated: false,
+  selectedVoice: null,
+  uploadedAudio: null,
+  // Queue
+  tasks: [],
+  // Admin
+  adminPage: 'users',
+  adminUsers: [
+    {id:1,email:'admin@example.com',nickname:'管理员',role:'admin',status:'active',created:'2026-04-01',projects:12,tasks:45},
+    {id:2,email:'test@example.com',nickname:'测试用户',role:'user',status:'active',created:'2026-04-10',projects:3,tasks:8},
+    {id:3,email:'creator@example.com',nickname:'内容创作者',role:'user',status:'active',created:'2026-04-15',projects:7,tasks:22},
+    {id:4,email:'blocked@example.com',nickname:'已禁用户',role:'user',status:'disabled',created:'2026-04-18',projects:0,tasks:0},
+  ],
+  apiConfigs: {
+    image: {type:'Stable Diffusion',url:'https://api.stability.ai/v1/generation',key:'sk-sd-xxxxxxxxxxxx',model:'stable-diffusion-xl-1024-v1-0'},
+    text: {type:'GPT-4',url:'https://api.openai.com/v1/chat/completions',key:'sk-gpt-xxxxxxxxxxxx',maxDuration:30,minChars:50},
+    digitalHuman: {key:'RH-xxxxxxxxxxxx',workflowId:'2044707038609018882',concurrency:5},
+  },
+  workflowParams: {duration:25,min_resolution:768,expand_ratio:0.18,inference_steps:25,dynamic_scale:1.1,motion_scale:1.0,lip_sync_align:true,motion_smooth:true},
+  // UI state
+  showUserDropdown: false,
+  showModal: null,
+  editingSegment: null,
+  editingTask: null,
+  adminSearchQuery: '',
+  adminMobileMenuOpen: false,
+  // Register form
+  regEmail:'',regPassword:'',regConfirm:'',regNickname:'',
+  // Login form
+  loginEmail:'',loginPassword:'',
+  // Profile
+  profileNickname:'',profilePassword:'',
+};
+
+const Users = {
+  'test@example.com': {email:'test@example.com',password:'test123456',nickname:'测试用户',role:'user'},
+  'admin@example.com': {email:'admin@example.com',password:'admin123456',nickname:'管理员',role:'admin'},
+  'superuser@example.com': {email:'superuser@example.com',password:'super123456',nickname:'超级用户',role:'admin'}, // 超级用户账户
+};
+
+/* ================================================================
+   API CONFIG & UTILITIES
+   ================================================================ */
+const API_BASE = 'http://localhost:9000/api';
+
+function getToken() {
+  return localStorage.getItem('token');
+}
+
+function setToken(token) {
+  localStorage.setItem('token', token);
+}
+
+function clearToken() {
+  localStorage.removeItem('token');
+}
+
+async function apiRequest(endpoint, options = {}) {
+  const url = `${API_BASE}${endpoint}`;
+  const headers = {
+    'Content-Type': 'application/json',
+    ...options.headers
+  };
+  const token = getToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  
+  try {
+    const response = await fetch(url, {
+      ...options,
+      headers
+    });
+    
+    const data = await response.json();
+    
+    if (!response.ok) {
+      if (response.status === 401) {
+        clearToken();
+        State.currentPage = 'login';
+        State.user = null;
+        showToast('登录已过期，请重新登录', 'error');
+        render();
+      }
+      throw new Error(data.message || '请求失败');
+    }
+    
+    return data;
+  } catch (error) {
+    console.error('API Error:', error);
+    throw error;
+  }
+}
+
+async function apiUpload(endpoint, formData, onProgress) {
+  const url = `${API_BASE}${endpoint}`;
+  const token = getToken();
+  
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable && onProgress) {
+        const percent = Math.round((e.loaded / e.total) * 100);
+        onProgress(percent);
+      }
+    });
+    
+    xhr.addEventListener('load', () => {
+      try {
+        const data = JSON.parse(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data);
+        } else {
+          reject(new Error(data.message || '上传失败'));
+        }
+      } catch (e) {
+        reject(new Error('响应解析失败'));
+      }
+    });
+    
+    xhr.addEventListener('error', () => reject(new Error('网络错误')));
+    
+    xhr.open('POST', url);
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+    xhr.send(formData);
+  });
+}
+
+/* ================================================================
+   RENDER ENGINE
+   ================================================================ */
+function render() {
+  const app = document.getElementById('app');
+  let html = '';
+  if (State.currentPage === 'login') {
+    html = renderLogin();
+  } else if (State.currentPage.startsWith('admin')) {
+    html = `<div class="app-admin">${renderAdmin()}</div>`;
+  } else {
+    html = `<div class="app-user">${renderNav()}${renderCurrentPage()}</div>`;
+  }
+  app.innerHTML = html;
+  bindEvents();
+
+  // 添加可拖动和折叠的测试账户浮窗
+  if (State.currentPage !== 'login') {
+    // 检查是否已存在测试面板，如果存在则更新，否则创建
+    let testPanel = document.getElementById('test-account-panel');
+    if (testPanel) {
+      testPanel.remove();
+    }
+
+    testPanel = document.createElement('div');
+    testPanel.id = 'test-account-panel';
+    testPanel.innerHTML = `
+      <div id="test-panel-header" style="background: rgba(0,0,0,0.8); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px 8px 0 0; padding: 10px; min-width: 40px; cursor: move; backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center;">
+        <span id="test-panel-toggle" style="font-size: 18px; color: #00d4ff; cursor: pointer;">🔧</span>
+      </div>
+      <div id="test-panel-content" style="display: none; background: rgba(0,0,0,0.8); border: 1px solid rgba(255,255,255,0.2); border-top: none; border-radius: 0 0 8px 8px; padding: 10px; min-width: 160px; backdrop-filter: blur(10px);">
+        <div style="font-size: 12px; color: #8892a4; margin-bottom: 8px; text-align: center;">测试账户</div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <button class="btn btn-sm" data-action="loginTestAccount" data-email="superuser@example.com" data-password="super123456" style="font-size: 11px; padding: 5px;">超级用户</button>
+          <button class="btn btn-sm" data-action="loginTestAccount" data-email="admin@example.com" data-password="admin123456" style="font-size: 11px; padding: 5px;">管理员</button>
+          <button class="btn btn-sm" data-action="loginTestAccount" data-email="test@example.com" data-password="test123456" style="font-size: 11px; padding: 5px;">普通用户</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(testPanel);
+
+    // 添加拖动功能
+    const header = document.getElementById('test-panel-header');
+    const panel = document.getElementById('test-account-panel');
+    let isDragging = false;
+    let offsetX, offsetY;
+
+    header.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      offsetX = e.clientX - panel.getBoundingClientRect().left;
+      offsetY = e.clientY - panel.getBoundingClientRect().top;
+      panel.style.cursor = 'grabbing';
+      e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (isDragging) {
+        panel.style.left = (e.clientX - offsetX) + 'px';
+        panel.style.top = (e.clientY - offsetY) + 'px';
+      }
+    });
+
+    document.addEventListener('mouseup', () => {
+      isDragging = false;
+      panel.style.cursor = 'default';
+    });
+
+    // 添加展开收起功能
+    const toggleBtn = document.getElementById('test-panel-toggle');
+    const content = document.getElementById('test-panel-content');
+
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = content.style.display === 'none';
+      content.style.display = isHidden ? 'block' : 'none';
+      // 切换图标
+      toggleBtn.textContent = isHidden ? '✕' : '🔧';
+    });
+
+    // 初始化位置
+    panel.style.position = 'fixed';
+    panel.style.right = '20px';
+    panel.style.top = '20px';
+    panel.style.zIndex = '1000';
+  } else {
+    // 如果在登录页面，移除测试面板
+    const existingPanel = document.getElementById('test-account-panel');
+    if (existingPanel) {
+      existingPanel.remove();
+    }
+  }
+}
+
+/* ================================================================
+   TOAST
+   ================================================================ */
+function showToast(msg, type='success', isAdmin=false) {
+  const container = document.getElementById('toasts');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type} ${isAdmin?'toast-admin':''}`;
+  toast.textContent = msg;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
+
+/* ================================================================
+   LOGIN / REGISTER
+   ================================================================ */
+function renderLogin() {
+  const isLogin = State.loginTab === 'login';
+  return `<div class="app-user"><div class="login-page page">
+    <div class="login-card">
+      <h1>DigitalMuse</h1>
+      <p class="subtitle">AI数字人视频制作平台</p>
+      <div class="login-tabs">
+        <div class="login-tab ${isLogin?'active':''}" data-action="switchTab" data-tab="login">登录</div>
+        <div class="login-tab ${!isLogin?'active':''}" data-action="switchTab" data-tab="register">注册</div>
+      </div>
+      ${isLogin ? `
+        <form onsubmit="return false" autocomplete="on">
+        <div class="input-group"><label>邮箱</label><input class="input-dark" type="email" placeholder="请输入邮箱" data-bind="loginEmail" value="${State.loginEmail}" autocomplete="email"></div>
+        <div class="input-group"><label>密码</label><input class="input-dark" type="password" placeholder="请输入密码" data-bind="loginPassword" value="${State.loginPassword}" autocomplete="current-password"></div>
+        <button class="btn btn-primary" data-action="doLogin" ${(!State.loginEmail||!State.loginPassword)?'disabled':''}>登 录</button>
+        </form>
+        <p class="login-footer">测试账号: test@example.com / test123456</p>
+        <div style="margin-top: 16px; text-align: center;">
+          <button class="btn btn-ghost" data-action="loginTestAccount" data-email="superuser@example.com" data-password="super123456" style="margin-bottom: 8px;">登录超级用户</button>
+          <button class="btn btn-ghost" data-action="loginTestAccount" data-email="admin@example.com" data-password="admin123456" style="margin-bottom: 8px;">登录管理员</button>
+          <button class="btn btn-ghost" data-action="loginTestAccount" data-email="test@example.com" data-password="test123456">登录普通用户</button>
+        </div>
+      ` : `
+        <form onsubmit="return false" autocomplete="on">
+        <div class="input-group"><label>昵称</label><input class="input-dark" placeholder="请输入昵称" data-bind="regNickname" value="${State.regNickname}" autocomplete="name"></div>
+        <div class="input-group"><label>邮箱</label><input class="input-dark" type="email" placeholder="请输入邮箱" data-bind="regEmail" value="${State.regEmail}" autocomplete="email"></div>
+        <div class="input-group"><label>密码</label><input class="input-dark" type="password" placeholder="请输入密码(6位以上)" data-bind="regPassword" value="${State.regPassword}" autocomplete="new-password"></div>
+        <div class="input-group"><label>确认密码</label><input class="input-dark" type="password" placeholder="再次输入密码" data-bind="regConfirm" value="${State.regConfirm}" autocomplete="new-password"></div>
+        <button class="btn btn-primary" data-action="doRegister" ${(!State.regEmail||!State.regPassword||!State.regConfirm||!State.regNickname)?'disabled':''}>注 册</button>
+        </form>
+        <p class="login-footer">已有账号？<a data-action="switchTab" data-tab="login">去登录</a></p>
+      `}
+    </div>
+  </div></div>`;
+}
+
+/* ================================================================
+   NAV HEADER
+   ================================================================ */
+function renderNav() {
+  const initial = State.user ? State.user.nickname.charAt(0) : '?';
+  const isAdminUser = State.user && State.user.role === 'admin';
+  return `<nav class="nav-header">
+    <div class="nav-logo" data-action="goHome">DigitalMuse</div>
+    <div class="nav-right">
+      ${isAdminUser ? `<div class="nav-admin-btn" data-action="goAdmin">管理后台</div>` : ''}
+      <div class="nav-user" data-action="toggleDropdown" style="position:relative">
+        <div class="nav-avatar">${initial}</div>
+        <span class="nav-name">${State.user?State.user.nickname:''}</span>
+        ${State.showUserDropdown ? `<div class="user-dropdown">
+          <a data-action="goProfile">个人设置</a>
+          <a data-action="doLogout">退出登录</a>
+        </div>` : ''}
+      </div>
+    </div>
+  </nav>`;
+}
+
+/* ================================================================
+   PAGE ROUTER
+   ================================================================ */
+function renderCurrentPage() {
+  switch(State.currentPage) {
+    case 'dashboard': return renderDashboard();
+    case 'create': return renderCreateFlow();
+    case 'profile': return renderProfile();
+    default: return renderDashboard();
+  }
+}
+
+/* ================================================================
+   DASHBOARD
+   ================================================================ */
+function renderDashboard() {
+  return `<div class="dashboard page">
+    <div class="dash-header">
+      <h2>我的项目</h2>
+    </div>
+    <div class="project-grid">
+      <div class="project-card project-new" data-action="newProject">
+        <div class="plus">+</div>
+        <span style="color:var(--text-muted);font-size:14px">创建新项目</span>
+      </div>
+      ${State.projects.map((p,i) => `
+        <div class="project-card" data-action="openProject" data-idx="${i}">
+          <div class="thumb">${p.image ? `<img src="${p.image}" alt="">` : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>'}</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+            <h4>${p.name}</h4>
+            <span class="project-status status-${p.status}">${{draft:'草稿',processing:'生成中',completed:'已完成',failed:'失败'}[p.status]}</span>
+          </div>
+          <div class="meta">
+            <span>${p.segments||0} 个片段</span>
+            <span>${p.date}</span>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  </div>`;
+}
+
+/* ================================================================
+   STEP NAVIGATION
+   ================================================================ */
+function renderStepNav() {
+  const steps = [{n:1,l:'上传照片'},{n:2,l:'场景选择'},{n:3,l:'文案制作'},{n:4,l:'生成视频'}];
+  return `<div class="step-nav">${steps.map((s,i) => {
+    const cls = State.currentStep === s.n ? 'active' : (State.currentStep > s.n ? 'done' : '');
+    return `<div class="step-item ${cls}">
+      <div class="step-dot">${State.currentStep > s.n ? '✓' : s.n}</div>
+      <span class="step-label">${s.l}</span>
+    </div>${i < steps.length-1 ? '<div class="step-line"></div>' : ''}`;
+  }).join('')}</div>`;
+}
+
+/* ================================================================
+   CREATE FLOW
+   ================================================================ */
+function renderCreateFlow() {
+  return `<div class="page">${renderStepNav()}
+    <div class="step-page">
+      <div class="step-content">
+        ${State.currentStep === 1 ? renderStep1() : ''}
+        ${State.currentStep === 2 ? renderStep2() : ''}
+        ${State.currentStep === 3 ? renderStep3() : ''}
+        ${State.currentStep === 4 ? renderStep4() : ''}
+      </div>
+    </div>
+    ${State.showModal ? renderModal() : ''}
+  </div>`;
+}
+
+/* ================================================================
+   STEP 1: UPLOAD
+   ================================================================ */
+function renderStep1() {
+  return `<h2 style="font-size:20px;font-weight:600;margin-bottom:8px">上传人物照片</h2>
+    <p style="color:var(--text-secondary);font-size:14px;margin-bottom:24px">请上传一张正面、清晰、无遮挡的人物照片 (JPG/PNG, ≥512x512)</p>
+    ${!State.uploadedImage ? `
+    <div class="upload-zone" id="uploadZone" data-action="triggerUpload">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <h3>点击或拖拽上传照片</h3>
+      <p>支持 JPG、PNG 格式</p>
+      <input type="file" id="fileInput" accept=".jpg,.jpeg,.png" style="display:none">
+    </div>
+    ` : ''}
+    ${State.uploadedImage ? `
+      <div class="upload-preview" style="position: relative;">
+        <img src="${State.uploadedImage}" alt="预览" style="cursor: pointer;" data-action="triggerUpload">
+        <div style="position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); border-radius: 50%; padding: 6px; cursor: pointer;" data-action="triggerUpload" title="编辑图片">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+        </div>
+      </div>
+      <p style="text-align:center;margin-top:8px;font-size:13px;color:var(--text-secondary)">${State.uploadedImageName}</p>
+    ` : ''}
+    <div class="step-actions">
+      <button class="btn btn-ghost" data-action="goHome">取消</button>
+      <button class="btn btn-primary" data-action="nextStep" ${!State.uploadedImage?'disabled':''}>下一步</button>
+    </div>`;
+}
+
+/* ================================================================
+   STEP 2: SCENE
+   ================================================================ */
+function renderStep2() {
+  const scenes = [
+    {id:'skip',icon:'⏭️',label:'跳过(保持原图)'},
+    {id:'office',icon:'🏢',label:'办公室场景'},
+    {id:'classroom',icon:'🏫',label:'教室场景'},
+    {id:'mall',icon:'🏬',label:'商场场景'},
+    {id:'custom',icon:'✏️',label:'自定义场景'},
+  ];
+  return `<h2 style="font-size:20px;font-weight:600;margin-bottom:8px">场景更换</h2>
+    <p style="color:var(--text-secondary);font-size:14px;margin-bottom:20px">保持人物主体不变，选择合适的背景场景（可选）</p>
+
+    ${!State.sceneGenerated ? `
+    <!-- 居中的图像预览 -->
+    <div style="display: flex; justify-content: center; margin-bottom: 24px;">
+      <div style="position: relative; display: inline-block;">
+        <img src="${State.uploadedImage}" alt="上传的图片" style="max-width: 300px; max-height: 300px; border-radius: var(--radius); border: 1px solid var(--bg-card-border); object-fit: contain; cursor: pointer;" data-action="triggerUpload">
+        <div style="position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); border-radius: 50%; padding: 6px; cursor: pointer; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;" data-action="triggerUpload" title="编辑图片">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+        </div>
+      </div>
+    </div>
+    ` : ''}
+
+    <div class="scene-grid">
+      ${scenes.map(s => `<div class="scene-option ${State.selectedScene===s.id?'selected':''}" data-action="selectScene" data-scene="${s.id}">
+        <div class="icon">${s.icon}</div>
+        <div class="label">${s.label}</div>
+      </div>`).join('')}
+    </div>
+    ${State.selectedScene === 'custom' ? `<div class="scene-custom">
+      <div class="input-group"><label>自定义场景描述</label>
+      <input class="input-dark" placeholder="例如：现代简约直播间，暖色灯光" data-bind="customScene" value="${State.customScene}"></div>
+    </div>` : ''}
+    ${State.sceneGenerated ? `
+      <div class="compare-view">
+        <div style="position: relative;">
+          <div class="img-box"><img src="${State.uploadedImage}" alt="原图" style="cursor: pointer;" data-action="triggerUpload"></div>
+          <div style="position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); border-radius: 50%; padding: 4px; cursor: pointer; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;" data-action="triggerUpload" title="编辑原图">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+          </div>
+          <p class="compare-label">原图</p>
+        </div>
+        <div style="position: relative;">
+          <div class="img-box"><img src="${State.processedImage||State.uploadedImage}" alt="新图" style="cursor: pointer;" data-action="triggerUpload"></div>
+          <div style="position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); border-radius: 50%; padding: 4px; cursor: pointer; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;" data-action="triggerUpload" title="编辑图片">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+          </div>
+          <p class="compare-label">场景更换后</p>
+        </div>
+      </div>
+    ` : ''}
+    <div class="step-actions">
+      <button class="btn btn-ghost" data-action="prevStep">上一步</button>
+      <div style="display:flex;gap:12px">
+        ${State.sceneGenerated ? `<button class="btn btn-ghost" data-action="regenerateScene">重新生成</button>` : ''}
+        ${!State.sceneGenerated && State.selectedScene && State.selectedScene !== 'skip' ? `<button class="btn btn-primary" data-action="generateScene" ${State.selectedScene==='custom'&&!State.customScene?'disabled':''}>生成场景</button>` : ''}
+        ${State.selectedScene === 'skip' || State.sceneGenerated ? `<button class="btn btn-primary" data-action="nextStep">下一步</button>` : ''}
+        ${!State.selectedScene ? `<button class="btn btn-primary" disabled>请选择场景</button>` : ''}
+      </div>
+    </div>`;
+}
+
+/* ================================================================
+   STEP 3: CORE
+   ================================================================ */
+function renderStep3() {
+  const imgSrc = State.processedImage || State.uploadedImage;
+  return `<div class="core-layout">
+    <div class="preview-panel">
+      <div class="preview-img" style="position: relative;">
+        <img src="${imgSrc}" alt="人物" style="cursor: pointer;" data-action="triggerUpload">
+        <div style="position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,0.6); border-radius: 50%; padding: 8px; cursor: pointer; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;" data-action="triggerUpload" title="编辑图片">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" data-action="triggerUpload">替换图片</button>
+    </div>
+    <div class="text-panel">
+      <div class="input-group">
+        <label>口播文案（必填）</label>
+        <textarea class="input-dark" placeholder="请输入口播文案内容，最多5000字..." data-bind="scriptText" style="min-height:160px">${State.scriptText}</textarea>
+        <div class="char-count">${State.scriptText.length} / 5000</div>
+      </div>
+      <div class="input-group">
+        <label>人物动作描述（选填）</label>
+        <input class="input-dark" placeholder="描述人物动作，如：微笑、手势、点头等" data-bind="actionText" value="${State.actionText}">
+      </div>
+      <button class="ai-check-btn" data-action="aiCheck" ${!State.scriptText?'disabled':''}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a4 4 0 0 1 4 4c0 1.95-1.4 3.58-3.25 3.93L12 22"/><path d="M8 6a4 4 0 0 1 8 0"/><path d="M6 12h12"/></svg>
+        AI 校验并分段
+      </button>
+    </div>
+    ${State.segmentsGenerated ? renderSegments() : ''}
+    ${State.segmentsGenerated ? renderVoiceArea() : ''}
+  </div>
+  <div class="step-actions" style="margin-top:32px">
+    <button class="btn btn-ghost" data-action="prevStep">上一步</button>
+    <button class="btn btn-primary" data-action="nextStep" ${!(State.segmentsGenerated && State.selectedVoice)?'disabled':''}>开始制作</button>
+  </div>`;
+}
+
+function renderSegments() {
+  return `<div class="segments-area">
+    <h3><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> AI分段结果</h3>
+    <div class="segment-cards">
+      ${State.segments.map((seg,i) => `<div class="segment-card">
+        <div class="seg-num">${i+1}</div>
+        <div class="seg-duration">≈${seg.duration}s</div>
+        ${seg.original !== seg.revised ? `<div class="seg-original">${seg.original}</div>` : ''}
+        <div class="seg-revised">${seg.revised}</div>
+        <span class="seg-edit" data-action="editSegment" data-idx="${i}">✎ 编辑</span>
+      </div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function renderVoiceArea() {
+  const voices = [
+    {id:'upload',icon:'🎙️',name:'上传音频',desc:'MP3/WAV, ≤50MB'},
+    {id:'female',icon:'👩',name:'默认女声',desc:'标准女声，自然亲和'},
+    {id:'male',icon:'👨',name:'默认男声',desc:'标准男声，沉稳专业'},
+    {id:'emotion',icon:'🎭',name:'情感语音',desc:'多种情感风格'},
+  ];
+  return `<div class="voice-area">
+    <h3>选择声音（必选）</h3>
+    <div class="voice-options">
+      ${voices.map(v => `<div class="voice-opt ${State.selectedVoice===v.id?'selected':''}" data-action="selectVoice" data-voice="${v.id}">
+        <div class="v-icon">${v.icon}</div>
+        <div class="v-name">${v.name}</div>
+        <div class="v-desc">${v.desc}</div>
+      </div>`).join('')}
+    </div>
+    ${State.selectedVoice === 'upload' ? `
+      <div style="margin-top:14px">
+        <div class="upload-zone" style="padding:24px" data-action="triggerAudioUpload">
+          <p style="font-size:13px">${State.uploadedAudio ? '✓ 已上传: '+State.uploadedAudio : '点击上传音频文件 (MP3/WAV)'}</p>
+          <input type="file" id="audioInput" accept=".mp3,.wav" style="display:none">
+        </div>
+      </div>
+    ` : ''}
+  </div>`;
+}
+
+/* ================================================================
+   STEP 4: QUEUE
+   ================================================================ */
+function renderStep4() {
+  const completed = State.tasks.filter(t=>t.status==='completed').length;
+  const running = State.tasks.filter(t=>t.status==='running').length;
+  const queued = State.tasks.filter(t=>t.status==='queued').length;
+  const failed = State.tasks.filter(t=>t.status==='failed').length;
+  const stopped = State.tasks.filter(t=>t.status==='stopped').length;
+  const total = State.tasks.length;
+  const doneCount = completed + failed + stopped;
+  const pagePercent = total > 0 ? Math.round((State.tasks.reduce((s,t)=> s + (t.status==='completed'?100 : t.status==='failed'||t.status==='stopped'?100 : t.progress), 0)) / total) : 0;
+  const allFinished = State.tasks.every(t => t.status==='completed'||t.status==='failed'||t.status==='stopped');
+  const allCompleted = completed === total && total > 0;
+  const imgSrc = State.processedImage || State.uploadedImage;
+
+  return `<h2 style="font-size:20px;font-weight:600;margin-bottom:4px">生成视频</h2>
+    <p style="color:var(--text-secondary);font-size:14px;margin-bottom:20px">共 ${total} 个片段</p>
+
+    <!-- Page-level progress -->
+    <div class="queue-page-progress">
+      <div class="qp-info">
+        <span class="qp-label">${allCompleted?'全部完成':allFinished?'任务结束':'生成进度'} · 已完成 ${completed}/${total}</span>
+        <span class="qp-percent">${pagePercent}%</span>
+      </div>
+      <div class="qp-bar"><div class="qp-fill" style="width:${pagePercent}%"></div></div>
+    </div>
+
+    <div class="queue-stats">
+      <div class="queue-stat">已完成 <span>${completed}</span></div>
+      <div class="queue-stat">运行中 <span>${running}</span></div>
+      <div class="queue-stat">排队中 <span>${queued}</span></div>
+      ${stopped>0?`<div class="queue-stat">已停止 <span style="color:var(--text-muted)">${stopped}</span></div>`:''}
+      ${failed>0?`<div class="queue-stat" style="border-color:rgba(244,63,94,0.2)">失败 <span style="color:var(--accent-rose)">${failed}</span></div>`:''}
+    </div>
+
+    <!-- Card grid -->
+    <div class="task-grid">
+      ${State.tasks.map((t,i) => {
+        const statusMap = {queued:'排队中',running:t.progressText||'生成中',completed:'已完成',failed:'失败',stopped:'已停止'};
+        const statusCls = 's-'+t.status;
+        return `<div class="tcard">
+          <div class="tcard-header">
+            <span class="tcard-num"><i>${i+1}</i>片段 ${i+1}</span>
+            <span class="tcard-status ${statusCls}">${statusMap[t.status]}</span>
+          </div>
+          <!-- Video preview area -->
+          <div class="tcard-video">
+            ${imgSrc ? `
+            <div style="position: relative; width: 100%; height: 100%;">
+              <img class="placeholder-img" src="${imgSrc}" alt="" style="cursor: pointer;" data-action="triggerUpload">
+              <div style="position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,0.6); border-radius: 50%; padding: 4px; cursor: pointer; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center;" data-action="triggerUpload" title="编辑图片">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+              </div>
+            </div>
+            ` : '<div style="width:100%;height:100%;background:rgba(255,255,255,0.02)"></div>'}
+            <div class="video-overlay">
+              ${t.status==='completed' ? `
+                <div class="completed-badge"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                <span style="font-size:12px;color:rgba(255,255,255,0.7);margin-top:4px">${t.duration}s · 已就绪</span>
+              ` : ''}
+              ${t.status==='running' ? `
+                <div class="vid-progress-text">${t.progress}%</div>
+                <div class="vid-phase">${t.progressText||'生成中...'}</div>
+              ` : ''}
+              ${t.status==='queued' ? `
+                <div class="stopped-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+                <span style="font-size:12px;color:rgba(255,255,255,0.5)">等待中...</span>
+              ` : ''}
+              ${t.status==='failed' ? `
+                <div class="failed-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></div>
+                <span style="font-size:12px;color:rgba(244,63,94,0.8)">生成失败</span>
+              ` : ''}
+              ${t.status==='stopped' ? `
+                <div class="stopped-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></div>
+                <span style="font-size:12px;color:rgba(255,255,255,0.5)">已停止</span>
+              ` : ''}
+            </div>
+            ${(t.status==='running'||t.status==='completed'||t.status==='failed') ? `<div class="vid-bar"><div class="vid-bar-fill ${t.status}" style="width:${t.progress}%"></div></div>` : ''}
+          </div>
+          <!-- Card body -->
+          <div class="tcard-body">
+            <div class="tcard-text">${t.text}</div>
+            <div class="tcard-meta">
+              <span>≈${t.duration}s</span>
+              ${t.action ? `<span>动作: ${t.action}</span>` : ''}
+              ${t.status==='running' ? `<span style="color:var(--accent-cyan)"><span class="spinner" style="width:10px;height:10px;border-width:1.5px;vertical-align:middle;margin-right:2px"></span> ${t.progress}%</span>` : ''}
+            </div>
+            <div class="tcard-actions">
+              ${t.status==='queued' ? `
+                <button class="btn btn-ghost" data-action="editTask" data-idx="${i}">编辑</button>
+                <button class="btn btn-danger" data-action="stopTask" data-idx="${i}">停止</button>
+              ` : ''}
+              ${t.status==='running' ? `
+                <button class="btn btn-danger" data-action="stopTask" data-idx="${i}">停止</button>
+              ` : ''}
+              ${t.status==='completed' ? `
+                <button class="btn btn-ghost" data-action="previewTask" data-idx="${i}">预览</button>
+                <button class="btn btn-primary" data-action="downloadTask" data-idx="${i}">下载</button>
+              ` : ''}
+              ${t.status==='failed' ? `
+                <button class="btn btn-ghost" data-action="editTask" data-idx="${i}">编辑</button>
+                <button class="btn btn-primary" data-action="retryTask" data-idx="${i}">重新生成</button>
+              ` : ''}
+              ${t.status==='stopped' ? `
+                <button class="btn btn-ghost" data-action="editTask" data-idx="${i}">编辑</button>
+                <button class="btn btn-primary" data-action="retryTask" data-idx="${i}">重新生成</button>
+              ` : ''}
+            </div>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+
+    ${allCompleted ? `<div class="merge-area">
+      <p>所有 ${total} 个片段已生成完毕</p>
+      <div style="display:flex;gap:12px">
+        <button class="btn btn-ghost" data-action="downloadAll">批量下载</button>
+        <button class="btn btn-primary" data-action="mergeAll">合并所有片段</button>
+      </div>
+    </div>` : ''}
+    ${allFinished && !allCompleted ? `<div class="merge-area">
+      <p>任务已结束，${completed} 个成功 / ${failed+stopped} 个未完成</p>
+      <div style="display:flex;gap:12px">
+        ${completed>0?`<button class="btn btn-ghost" data-action="downloadAll">下载已完成</button>`:''}
+        ${completed>1?`<button class="btn btn-primary" data-action="mergeAll">合并已完成片段</button>`:''}
+      </div>
+    </div>` : ''}
+    <div class="step-actions">
+      <button class="btn btn-ghost" data-action="goHome">返回首页</button>
+    </div>`;
+}
+
+/* ================================================================
+   PROFILE PAGE
+   ================================================================ */
+function renderProfile() {
+  const u = State.user;
+  return `<div class="dashboard page"><div style="max-width:520px;margin:32px auto">
+    <h2 style="font-size:20px;font-weight:600;margin-bottom:24px">个人设置</h2>
+    <div class="profile-card">
+      <div class="profile-avatar">${u.nickname.charAt(0)}</div>
+      <div class="input-group"><label>邮箱</label><input class="input-dark" value="${u.email}" disabled></div>
+      <div class="input-group"><label>昵称</label><input class="input-dark" data-bind="profileNickname" value="${State.profileNickname||u.nickname}" placeholder="输入新昵称"></div>
+      <div class="input-group"><label>新密码（留空则不修改）</label><input class="input-dark" type="password" data-bind="profilePassword" value="${State.profilePassword||''}" placeholder="输入新密码"></div>
+      <div style="display:flex;gap:12px;margin-top:20px">
+        <button class="btn btn-ghost" data-action="goHome">返回</button>
+        <button class="btn btn-primary" data-action="saveProfile">保存修改</button>
+      </div>
+    </div>
+  </div></div>`;
+}
+
+/* ================================================================
+   MODAL
+   ================================================================ */
+function renderModal() {
+  if (State.showModal === 'editSegment') {
+    const seg = State.segments[State.editingSegment];
+    return `<div class="modal-overlay" data-action="closeModal">
+      <div class="modal" onclick="event.stopPropagation()">
+        <h3>编辑片段 ${State.editingSegment+1}</h3>
+        <div class="input-group"><label>文案内容</label>
+          <textarea class="input-dark" id="modalText" style="min-height:120px">${seg.revised}</textarea>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" data-action="closeModal">取消</button>
+          <button class="btn btn-primary" data-action="saveSegment">保存</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  if (State.showModal === 'editTask') {
+    const task = State.tasks[State.editingTask];
+    const isStopped = task.status === 'stopped';
+    const isFailed = task.status === 'failed';
+    const isQueued = task.status === 'queued';
+    return `<div class="modal-overlay" data-action="closeModal">
+      <div class="modal" onclick="event.stopPropagation()" style="max-width:560px">
+        <h3 style="display:flex;align-items:center;gap:8px">
+          编辑片段 ${State.editingTask+1}
+          ${isFailed?'<span style="font-size:12px;color:var(--accent-rose);font-weight:500">· 生成失败</span>':''}
+          ${isStopped?'<span style="font-size:12px;color:var(--text-muted);font-weight:500">· 已停止</span>':''}
+        </h3>
+        <div class="input-group" style="margin-bottom:16px">
+          <label>口播文案</label>
+          <textarea class="input-dark" id="modalText" style="min-height:140px">${task.text}</textarea>
+          <div class="char-count" style="margin-top:4px">${task.text.length} 字</div>
+        </div>
+        <div class="input-group" style="margin-bottom:16px">
+          <label>人物动作描述</label>
+          <input class="input-dark" id="modalAction" placeholder="描述人物动作，如：微笑、手势、点头等" value="${task.action||State.actionText||''}">
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" data-action="closeModal">取消</button>
+          ${(isStopped||isFailed) ? `<button class="btn btn-primary" data-action="saveAndRetryTask">保存并重新生成</button>` : ''}
+          ${isQueued ? `<button class="btn btn-primary" data-action="saveTask">保存</button>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }
+  if (State.showModal === 'adminEditUser') {
+    const u = State.adminEditingUser;
+    return `<div class="modal-overlay" data-action="closeModal">
+      <div class="modal modal-admin" onclick="event.stopPropagation()">
+        <h3 style="color:var(--admin-text)">编辑用户</h3>
+        <div class="input-group" style="margin-bottom:14px"><label style="color:var(--admin-text-secondary)">邮箱</label><input class="input-admin" value="${u.email}" disabled></div>
+        <div class="input-group" style="margin-bottom:14px"><label style="color:var(--admin-text-secondary)">昵称</label><input class="input-admin" id="adminEditNickname" value="${u.nickname}"></div>
+        <div class="input-group" style="margin-bottom:14px"><label style="color:var(--admin-text-secondary)">角色</label>
+          <select class="input-admin" id="adminEditRole"><option value="user" ${u.role==='user'?'selected':''}>普通用户</option><option value="admin" ${u.role==='admin'?'selected':''}>管理员</option></select>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-admin-ghost" data-action="closeModal">取消</button>
+          <button class="btn-admin" data-action="saveAdminUser">保存</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  return '';
+}
+
+/* ================================================================
+   ADMIN PAGES
+   ================================================================ */
+function renderAdmin() {
+  return `<div class="admin-mobile-nav">
+    <div class="admin-mobile-toggle" data-action="toggleAdminMobileMenu">☰ 菜单导航</div>
+    <div class="admin-mobile-menu ${State.adminMobileMenuOpen?'':'hidden'}" id="adminMobileMenu">
+      <a class="${State.adminPage==='users'?'active':''}" data-action="adminNav" data-page="users">用户管理</a>
+      <a class="${State.adminPage==='api'?'active':''}" data-action="adminNav" data-page="api">API 配置</a>
+      <a class="${State.adminPage==='workflow'?'active':''}" data-action="adminNav" data-page="workflow">工作流参数</a>
+      <a data-action="backToUser">返回用户端</a>
+    </div>
+  </div>
+  <div class="admin-layout">
+    <div class="admin-sidebar">
+      <div class="logo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        DigitalMuse
+      </div>
+      <div class="admin-nav">
+        <a class="${State.adminPage==='users'?'active':''}" data-action="adminNav" data-page="users">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          用户管理
+        </a>
+        <a class="${State.adminPage==='api'?'active':''}" data-action="adminNav" data-page="api">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          API 配置
+        </a>
+        <a class="${State.adminPage==='workflow'?'active':''}" data-action="adminNav" data-page="workflow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          工作流参数
+        </a>
+        <a data-action="backToUser" style="margin-top:20px;border-top:1px solid var(--admin-border);padding-top:12px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
+          返回用户端
+        </a>
+      </div>
+    </div>
+    <div class="admin-main">
+      ${State.adminPage === 'users' ? renderAdminUsers() : ''}
+      ${State.adminPage === 'api' ? renderAdminAPI() : ''}
+      ${State.adminPage === 'workflow' ? renderAdminWorkflow() : ''}
+    </div>
+  </div>
+  ${State.showModal ? renderModal() : ''}`;
+}
+
+function renderAdminUsers() {
+  const q = State.adminSearchQuery.toLowerCase();
+  const filtered = State.adminUsers.filter(u => !q || u.email.toLowerCase().includes(q) || u.nickname.toLowerCase().includes(q));
+  return `<div class="admin-header"><h2>用户管理</h2></div>
+    <div class="admin-search">
+      <input class="input-admin" placeholder="搜索邮箱或昵称..." data-bind="adminSearchQuery" value="${State.adminSearchQuery}">
+    </div>
+    <div class="admin-card" style="padding:0;overflow:hidden">
+      <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>用户</th><th>角色</th><th>状态</th><th>项目数</th><th>注册日期</th><th>操作</th></tr></thead>
+        <tbody>
+          ${filtered.map(u => `<tr>
+            <td><div style="font-weight:500">${u.nickname}</div><div style="font-size:12px;color:var(--admin-text-secondary)">${u.email}</div></td>
+            <td><span class="admin-badge ${u.role==='admin'?'badge-admin':'badge-user'}">${u.role==='admin'?'管理员':'用户'}</span></td>
+            <td><span class="admin-badge ${u.status==='active'?'badge-active':'badge-disabled'}">${u.status==='active'?'正常':'已禁用'}</span></td>
+            <td>${u.projects}</td>
+            <td>${u.created}</td>
+            <td>
+              <div style="display:flex;gap:8px;align-items:center">
+                <button class="admin-toggle ${u.status==='active'?'on':''}" data-action="toggleUserStatus" data-id="${u.id}"></button>
+                <button class="btn-admin-ghost" data-action="editAdminUser" data-id="${u.id}">编辑</button>
+              </div>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      </div>
+    </div>`;
+}
+
+function renderAdminAPI() {
+  const c = State.apiConfigs;
+  return `<div class="admin-header"><h2>API 配置</h2></div>
+    <div class="admin-card">
+      <h3>图像生成 API</h3>
+      <div class="admin-form-grid">
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">API 类型</label>
+          <select class="input-admin" id="imgType"><option ${c.image.type==='Stable Diffusion'?'selected':''}>Stable Diffusion</option><option>DALL-E</option><option>Midjourney</option></select></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">模型名称</label><input class="input-admin" id="imgModel" value="${c.image.model}"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">API 地址</label><input class="input-admin" id="imgUrl" value="${c.image.url}"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">API Key</label><input class="input-admin" id="imgKey" type="password" value="${c.image.key}"></div>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:16px">
+        <button class="btn-admin" data-action="saveImageAPI">保存配置</button>
+        <button class="btn-admin-ghost" data-action="testImageAPI">测试连接</button>
+      </div>
+    </div>
+    <div class="admin-card">
+      <h3>文本校验 API</h3>
+      <div class="admin-form-grid">
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">大模型</label>
+          <select class="input-admin" id="textType"><option ${c.text.type==='GPT-4'?'selected':''}>GPT-4</option><option>Claude-3</option><option>文心一言</option></select></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">API 地址</label><input class="input-admin" id="textUrl" value="${c.text.url}"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">API Key</label><input class="input-admin" id="textKey" type="password" value="${c.text.key}"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">单段最大时长(秒)</label><input class="input-admin" id="textMaxDur" type="number" value="${c.text.maxDuration}"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">最小分段字数</label><input class="input-admin" id="textMinChars" type="number" value="${c.text.minChars}"></div>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:16px">
+        <button class="btn-admin" data-action="saveTextAPI">保存配置</button>
+        <button class="btn-admin-ghost" data-action="testTextAPI">测试连接</button>
+      </div>
+    </div>
+    <div class="admin-card">
+      <h3>数字人生成 API (RunningHub)</h3>
+      <div class="admin-form-grid">
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">API Key</label><input class="input-admin" id="rhKey" type="password" value="${c.digitalHuman.key}"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">Workflow ID</label><input class="input-admin" id="rhWorkflow" value="${c.digitalHuman.workflowId}"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">并发数</label><input class="input-admin" id="rhConcurrency" type="number" value="${c.digitalHuman.concurrency}"></div>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:16px">
+        <button class="btn-admin" data-action="saveRHAPI">保存配置</button>
+        <button class="btn-admin-ghost" data-action="testRHAPI">测试连接</button>
+      </div>
+    </div>`;
+}
+
+function renderAdminWorkflow() {
+  const w = State.workflowParams;
+  return `<div class="admin-header"><h2>工作流参数</h2></div>
+    <div class="admin-card">
+      <h3>ComfyUI Sonic 数字人模型参数</h3>
+      <p style="color:var(--admin-text-secondary);font-size:13px;margin-bottom:20px;margin-top:-8px">基于 Qwen3+TTS+InfiniTetalk 工作流配置</p>
+      <div class="admin-form-grid">
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">视频时长 (duration)</label><input class="input-admin" id="wfDuration" type="number" value="${w.duration}" step="0.1"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">输出分辨率 (min_resolution)</label>
+          <select class="input-admin" id="wfResolution"><option value="768" ${w.min_resolution===768?'selected':''}>768</option><option value="896" ${w.min_resolution===896?'selected':''}>896</option><option value="1024" ${w.min_resolution===1024?'selected':''}>1024</option></select></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">人脸扩展比例 (expand_ratio)</label><input class="input-admin" id="wfExpand" type="number" value="${w.expand_ratio}" step="0.01" min="0" max="1"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">去噪步数 (inference_steps)</label><input class="input-admin" id="wfSteps" type="number" value="${w.inference_steps}" min="10" max="50"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">嘴部动作强度 (dynamic_scale)</label><input class="input-admin" id="wfDynamic" type="number" value="${w.dynamic_scale}" step="0.1" min="0" max="3"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">整体动作幅度 (motion_scale)</label><input class="input-admin" id="wfMotion" type="number" value="${w.motion_scale}" step="0.1" min="0" max="3"></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">嘴形对齐校准</label>
+          <div style="display:flex;align-items:center;gap:8px"><button class="admin-toggle ${w.lip_sync_align?'on':''}" data-action="toggleWF" data-key="lip_sync_align"></button><span style="font-size:13px;color:var(--admin-text-secondary)">${w.lip_sync_align?'已开启':'已关闭'}</span></div></div>
+        <div class="input-group"><label style="color:var(--admin-text-secondary)">动作平滑</label>
+          <div style="display:flex;align-items:center;gap:8px"><button class="admin-toggle ${w.motion_smooth?'on':''}" data-action="toggleWF" data-key="motion_smooth"></button><span style="font-size:13px;color:var(--admin-text-secondary)">${w.motion_smooth?'已开启':'已关闭'}</span></div></div>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:20px">
+        <button class="btn-admin" data-action="saveWorkflow">保存参数</button>
+        <button class="btn-admin-ghost" data-action="resetWorkflow">恢复默认</button>
+      </div>
+    </div>`;
+}
+
+/* ================================================================
+   EVENT BINDING
+   ================================================================ */
+function bindEvents() {
+  // Data binding for inputs
+  document.querySelectorAll('[data-bind]').forEach(el => {
+    const key = el.dataset.bind;
+    const evt = el.tagName === 'TEXTAREA' ? 'input' : 'input';
+
+    // 对于登录相关的输入字段，只更新状态而不立即重新渲染
+    if (key === 'loginEmail' || key === 'loginPassword' ||
+        key === 'regEmail' || key === 'regPassword' ||
+        key === 'regConfirm' || key === 'regNickname') {
+      el.addEventListener(evt, e => {
+        State[key] = e.target.value;
+        // 特定情况下只更新按钮状态而不是整个页面
+        updateLoginButtonState();
+      });
+    } else {
+      el.addEventListener(evt, e => {
+        State[key] = e.target.value;
+        // Re-render for dependent UI but debounce
+        clearTimeout(el._debounce);
+        el._debounce = setTimeout(() => render(), 300);
+      });
+    }
+
+    // Immediate re-render on change for selects
+    if (el.tagName === 'SELECT') {
+      el.addEventListener('change', () => { State[key] = el.value; render(); });
+    }
+  });
+
+  // Action buttons
+  document.querySelectorAll('[data-action]').forEach(el => {
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      handleAction(el.dataset.action, el.dataset);
+    });
+  });
+
+  // File input
+  let fileInput = document.getElementById('fileInput');
+  if (!fileInput) {
+    // 动态创建fileInput元素（如果在当前步骤中不存在）
+    fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.id = 'fileInput';
+    fileInput.accept = '.jpg,.jpeg,.png';
+    fileInput.style.display = 'none';
+    document.body.appendChild(fileInput);
+  }
+  if (fileInput) {
+    // 确保只添加一次事件监听器
+    const hasListener = fileInput.hasAttribute('data-has-file-listener');
+    if (!hasListener) {
+      fileInput.addEventListener('change', handleFileUpload);
+      fileInput.setAttribute('data-has-file-listener', 'true');
+    }
+
+    const zone = document.getElementById('uploadZone');
+    if (zone) {
+      // 确保拖放事件只添加一次
+      const hasDragListener = zone.hasAttribute('data-has-drag-listeners');
+      if (!hasDragListener) {
+        zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+        zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+        zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('dragover'); handleFileDrop(e); });
+        zone.setAttribute('data-has-drag-listeners', 'true');
+      }
+    }
+  }
+
+  const audioInput = document.getElementById('audioInput');
+  if (audioInput) {
+    audioInput.addEventListener('change', handleAudioUpload);
+  }
+
+  // Close dropdown on outside click
+  document.addEventListener('click', () => {
+    if (State.showUserDropdown) { State.showUserDropdown = false; render(); }
+  });
+}
+
+// Update login button state based on input values
+function updateLoginButtonState() {
+  // 更新登录按钮状态
+  const loginBtn = document.querySelector('[data-action="doLogin"]');
+  if (loginBtn) {
+    const isLoginEnabled = State.loginEmail && State.loginPassword;
+    loginBtn.disabled = !isLoginEnabled;
+  }
+
+  // 更新注册按钮状态
+  const registerBtn = document.querySelector('[data-action="doRegister"]');
+  if (registerBtn) {
+    const isRegEnabled = State.regEmail && State.regPassword && State.regConfirm && State.regNickname;
+    registerBtn.disabled = !isRegEnabled;
+  }
+}
+
+/* ================================================================
+   ACTION HANDLER
+   ================================================================ */
+function handleAction(action, data) {
+  switch(action) {
+    case 'switchTab':
+      State.loginTab = data.tab;
+      render();
+      // 渲染完成后更新按钮状态
+      setTimeout(updateLoginButtonState, 0);
+      break;
+
+    case 'doLogin':
+      doLogin();
+      break;
+
+    case 'doRegister':
+      doRegister();
+      break;
+
+    case 'doLogout':
+      State.user = null;
+      State.currentPage = 'login';
+      State.showUserDropdown = false;
+      State.projects = [];
+      render();
+      break;
+
+    case 'loginTestAccount':
+      // 设置测试账户的凭据
+      State.loginEmail = data.email;
+      State.loginPassword = data.password;
+      // 调用登录函数
+      doLogin();
+      break;
+
+    case 'toggleDropdown':
+      State.showUserDropdown = !State.showUserDropdown;
+      render();
+      break;
+
+    case 'goHome':
+      State.currentPage = 'dashboard';
+      State.showUserDropdown = false;
+      render();
+      break;
+
+    case 'goAdmin':
+      State.currentPage = 'admin-dashboard';
+      State.showUserDropdown = false;
+      render();
+      break;
+
+    case 'goProfile':
+      State.currentPage = 'profile';
+      State.showUserDropdown = false;
+      State.profileNickname = State.user.nickname;
+      State.profilePassword = '';
+      render();
+      break;
+
+    case 'saveProfile':
+      if (State.profileNickname) {
+        State.user.nickname = State.profileNickname;
+        if (Users[State.user.email]) Users[State.user.email].nickname = State.profileNickname;
+      }
+      showToast('个人信息已保存');
+      State.currentPage = 'dashboard';
+      render();
+      break;
+
+    case 'goAdmin':
+      State.currentPage = 'admin';
+      State.showUserDropdown = false;
+      render();
+      break;
+
+    case 'backToUser':
+      State.currentPage = 'dashboard';
+      render();
+      break;
+
+    case 'adminNav':
+      State.adminPage = data.page;
+      render();
+      break;
+
+    case 'newProject':
+      startNewProject();
+      break;
+
+    case 'openProject':
+      openProject(parseInt(data.idx));
+      break;
+
+    case 'triggerUpload':
+      // 检查是否存在fileInput，否则动态创建一个
+      let fileInput = document.getElementById('fileInput');
+      if (!fileInput) {
+        // 创建一个临时的fileInput元素
+        fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.id = 'fileInput';
+        fileInput.accept = '.jpg,.jpeg,.png';
+        fileInput.style.display = 'none';
+        fileInput.addEventListener('change', handleFileUpload);
+        document.body.appendChild(fileInput);
+      }
+      fileInput.click();
+      break;
+
+    case 'triggerAudioUpload':
+      document.getElementById('audioInput')?.click();
+      break;
+
+    case 'goToStep1':
+      State.currentStep = 1;
+      render();
+      break;
+
+    case 'nextStep':
+      if (State.currentStep === 3) {
+        startGeneration();
+      } else if (State.currentStep < 4) {
+        State.currentStep++;
+        render();
+      } else {
+        // 如果已经在第4步，则转到首页
+        State.currentPage = 'dashboard';
+        render();
+      }
+      break;
+
+    case 'prevStep':
+      if (State.currentStep > 1) { State.currentStep--; render(); }
+      break;
+
+    case 'selectScene':
+      State.selectedScene = data.scene;
+      // 不清除 sceneGenerated 状态，保持在当前页面
+      if (data.scene === 'skip') {
+        State.processedImage = State.uploadedImage;
+        State.sceneGenerated = true; // 标记为已生成（因为跳过时直接使用原图）
+      } else {
+        // 选择了非跳过的场景，重置生成状态以便用户点击"生成场景"
+        State.sceneGenerated = false;
+      }
+      render();
+      break;
+
+    case 'generateScene':
+      generateScene();
+      break;
+
+    case 'regenerateScene':
+      // 不重置 sceneGenerated 状态，保持在当前页面
+      // 只是重新生成场景，页面结构保持不变
+      generateScene();
+      break;
+
+    case 'aiCheck':
+      runAICheck();
+      break;
+
+    case 'selectVoice':
+      State.selectedVoice = data.voice;
+      if (data.voice === 'upload') State.uploadedAudio = null;
+      render();
+      break;
+
+    case 'editSegment':
+      State.editingSegment = parseInt(data.idx);
+      State.showModal = 'editSegment';
+      render();
+      break;
+
+    case 'saveSegment':
+      const txt = document.getElementById('modalText').value;
+      State.segments[State.editingSegment].revised = txt;
+      State.segments[State.editingSegment].duration = Math.ceil(txt.length / 2.5);
+      State.showModal = null;
+      render();
+      showToast('片段已更新');
+      break;
+
+    case 'editTask':
+      State.editingTask = parseInt(data.idx);
+      State.showModal = 'editTask';
+      render();
+      break;
+
+    case 'saveTask': {
+      const taskTxt2 = document.getElementById('modalText').value;
+      const taskAct = document.getElementById('modalAction').value;
+      State.tasks[State.editingTask].text = taskTxt2;
+      State.tasks[State.editingTask].action = taskAct;
+      State.tasks[State.editingTask].duration = Math.ceil(taskTxt2.length / 2.5);
+      State.showModal = null;
+      render();
+      showToast('片段已更新');
+      break;
+    }
+
+    case 'saveAndRetryTask': {
+      const srtText = document.getElementById('modalText').value;
+      const srtAction = document.getElementById('modalAction').value;
+      const srtIdx = State.editingTask;
+      State.tasks[srtIdx].text = srtText;
+      State.tasks[srtIdx].action = srtAction;
+      State.tasks[srtIdx].duration = Math.ceil(srtText.length / 2.5);
+      State.tasks[srtIdx].status = 'queued';
+      State.tasks[srtIdx].progress = 0;
+      State.tasks[srtIdx].progressText = '音频合成中...';
+      State.showModal = null;
+      render();
+      simulateTaskProgress(srtIdx);
+      showToast('已保存并重新加入队列');
+      break;
+    }
+
+    case 'stopTask': {
+      const si = parseInt(data.idx);
+      if (State.tasks[si]._interval) {
+        clearInterval(State.tasks[si]._interval);
+      }
+      State.tasks[si].status = 'stopped';
+      State.tasks[si].progress = State.tasks[si].progress || 0;
+      render();
+      showToast('已停止片段 ' + (si+1));
+      // 移除自动启动下一个任务的逻辑
+      break;
+    }
+
+    case 'previewTask':
+      showToast('正在预览视频片段 ' + (parseInt(data.idx)+1) + '...');
+      break;
+
+    case 'retryTask': {
+      const ri = parseInt(data.idx);
+      State.tasks[ri].status = 'queued';
+      State.tasks[ri].progress = 0;
+      State.tasks[ri].progressText = '音频合成中...';
+      render();
+      simulateTaskProgress(ri);
+      showToast('已重新加入队列');
+      break;
+    }
+
+    case 'downloadTask':
+      showToast('视频片段下载中...');
+      break;
+
+    case 'downloadAll':
+      showToast('批量下载已开始...');
+      break;
+
+    case 'mergeAll':
+      showToast('正在合并所有片段...');
+      setTimeout(() => showToast('合并完成，已生成完整视频'), 2000);
+      break;
+
+    case 'closeModal':
+      State.showModal = null;
+      render();
+      break;
+
+    // Admin actions
+    case 'toggleUserStatus':
+      toggleUserStatus(parseInt(data.id));
+      break;
+
+    case 'editAdminUser':
+      const eu = State.adminUsers.find(u => u.id === parseInt(data.id));
+      State.adminEditingUser = {...eu};
+      State.showModal = 'adminEditUser';
+      render();
+      break;
+
+    case 'saveAdminUser':
+      const nn = document.getElementById('adminEditNickname').value;
+      const nr = document.getElementById('adminEditRole').value;
+      const idx = State.adminUsers.findIndex(u => u.id === State.adminEditingUser.id);
+      if (idx >= 0) {
+        State.adminUsers[idx].nickname = nn;
+        State.adminUsers[idx].role = nr;
+      }
+      State.showModal = null;
+      render();
+      showToast('用户信息已更新', 'success', true);
+      break;
+
+    case 'saveImageAPI':
+      saveAPIConfig('image');
+      break;
+    case 'saveTextAPI':
+      saveAPIConfig('text');
+      break;
+    case 'saveRHAPI':
+      saveAPIConfig('digitalHuman');
+      break;
+    case 'testImageAPI':
+    case 'testTextAPI':
+    case 'testRHAPI':
+      testAPIConnection(action);
+      break;
+
+    case 'saveWorkflow':
+      saveWorkflowParams();
+      break;
+    case 'resetWorkflow':
+      State.workflowParams = {duration:25,min_resolution:768,expand_ratio:0.18,inference_steps:25,dynamic_scale:1.1,motion_scale:1.0,lip_sync_align:true,motion_smooth:true};
+      render();
+      showToast('已恢复默认参数', 'info', true);
+      break;
+    case 'toggleWF':
+      State.workflowParams[data.key] = !State.workflowParams[data.key];
+      render();
+      break;
+    case 'toggleAdminMobileMenu':
+      State.adminMobileMenuOpen = !State.adminMobileMenuOpen;
+      render();
+      break;
+  }
+}
+
+/* ================================================================
+   AUTH LOGIC
+   ================================================================ */
+async function doLogin() {
+  const email = State.loginEmail;
+  const pwd = State.loginPassword;
+  
+  if (!email || !pwd) {
+    showToast('请输入邮箱和密码', 'error');
+    return;
+  }
+  
+  const btn = document.querySelector('[data-action="doLogin"]');
+  if (btn) { btn.disabled = true; btn.textContent = '登录中...'; }
+  
+  try {
+    const result = await apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password: pwd })
+    });
+    
+    if (result.success && result.data) {
+      setToken(result.data.token);
+      State.user = result.data.user;
+      State.isAdmin = result.data.user.role === 'admin';
+      State.currentPage = 'dashboard';
+      State.projects = [];
+      
+      await loadProjects();
+      
+      showToast('登录成功');
+      render();
+    } else {
+      showToast(result.message || '登录失败', 'error');
+    }
+  } catch (error) {
+    showToast(error.message || '登录失败', 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '登录'; }
+  }
+}
+
+async function doRegister() {
+  if (State.regPassword !== State.regConfirm) {
+    showToast('两次密码不一致', 'error');
+    return;
+  }
+  if (State.regPassword.length < 6) {
+    showToast('密码至少6位', 'error');
+    return;
+  }
+  if (!State.regEmail || !State.regNickname) {
+    showToast('请填写完整信息', 'error');
+    return;
+  }
+  
+  const btn = document.querySelector('[data-action="doRegister"]');
+  if (btn) { btn.disabled = true; btn.textContent = '注册中...'; }
+  
+  try {
+    const result = await apiRequest('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: State.regEmail,
+        password: State.regPassword,
+        nickname: State.regNickname
+      })
+    });
+    
+    if (result.success) {
+      setToken(result.data.token);
+      State.user = result.data.user;
+      State.isAdmin = false;
+      State.currentPage = 'dashboard';
+      State.projects = [];
+      
+      await loadProjects();
+      
+      showToast('注册成功');
+      render();
+    } else {
+      showToast(result.message || '注册失败', 'error');
+    }
+  } catch (error) {
+    showToast(error.message || '注册失败', 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '注册'; }
+  }
+}
+
+async function doLogout() {
+  clearToken();
+  State.user = null;
+  State.isAdmin = false;
+  State.projects = [];
+  State.currentPage = 'login';
+  showToast('已退出登录');
+  render();
+}
+
+/* ================================================================
+   PROJECT LOGIC
+   ================================================================ */
+async function loadProjects() {
+  try {
+    const result = await apiRequest('/projects');
+    if (result.success && result.data) {
+      State.projects = result.data.map(p => ({
+        id: p.id,
+        name: p.name,
+        image: p.thumbnail_url || null,
+        status: p.status === 'processing' ? 'processing' : (p.status === 'failed' ? 'failed' : (p.segments?.length > 0 ? 'completed' : 'draft')),
+        segments: p.segments?.length || 0,
+        date: new Date(p.created_at).toISOString().split('T')[0]
+      }));
+    }
+  } catch (error) {
+    console.error('加载项目失败:', error);
+    State.projects = [];
+  }
+}
+
+function startNewProject() {
+  State.currentPage = 'create';
+  State.currentStep = 1;
+  State.uploadedImage = null;
+  State.uploadedImageName = '';
+  State.selectedScene = null;
+  State.customScene = '';
+  State.sceneGenerated = false;
+  State.processedImage = null;
+  State.scriptText = '';
+  State.actionText = '';
+  State.segments = [];
+  State.segmentsGenerated = false;
+  State.selectedVoice = null;
+  State.uploadedAudio = null;
+  State.tasks = [];
+  render();
+}
+
+function openProject(idx) {
+  const p = State.projects[idx];
+  if (p.status === 'completed') {
+    showToast('正在打开已完成项目...');
+  } else if (p.status === 'draft') {
+    startNewProject();
+  } else {
+    showToast('项目正在处理中');
+  }
+}
+
+/* ================================================================
+   FILE HANDLING
+   ================================================================ */
+function handleFileUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (!file.type.match(/image\/(jpeg|png)/)) {
+    showToast('仅支持 JPG/PNG 格式', 'error');
+    return;
+  }
+  processImageFile(file);
+}
+
+function handleFileDrop(e) {
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  if (!file.type.match(/image\/(jpeg|png)/)) {
+    showToast('仅支持 JPG/PNG 格式', 'error');
+    return;
+  }
+  processImageFile(file);
+}
+
+function processImageFile(file) {
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    const base64 = ev.target.result;
+    State.uploadedImage = base64;
+    State.uploadedImageName = file.name;
+
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+
+      const uploadResult = await apiUpload('/upload/image', formData);
+      if (uploadResult.success && uploadResult.data) {
+        State.uploadedImageUrl = uploadResult.data.url;
+        showToast('照片上传成功');
+      }
+    } catch (error) {
+      console.error('图片上传失败:', error);
+      showToast('图片上传失败，将使用本地预览', 'warning');
+    }
+
+    render();
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleAudioUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const formData = new FormData();
+  formData.append('audio', file);
+
+  (async () => {
+    try {
+      const uploadResult = await apiUpload('/upload/audio', formData);
+      if (uploadResult.success && uploadResult.data) {
+        State.uploadedAudioUrl = uploadResult.data.url;
+        State.uploadedAudio = file.name;
+        showToast('音频上传成功');
+      }
+    } catch (error) {
+      console.error('音频上传失败:', error);
+      State.uploadedAudio = file.name;
+      showToast('音频上传失败，将使用本地文件', 'warning');
+    }
+    render();
+  })();
+}
+
+/* ================================================================
+   SCENE GENERATION (SIMULATED)
+   ================================================================ */
+function generateScene() {
+  const projectId = State.currentProject?.id;
+  const btn = document.querySelector('[data-action="generateScene"]');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner" style="width:14px;height:14px;border-width:2px"></span> 生成中...'; }
+
+  (async () => {
+    try {
+      if (!projectId) {
+        const createResult = await apiRequest('/projects', {
+          method: 'POST',
+          body: JSON.stringify({ name: `数字人项目_${Date.now()}` })
+        });
+        if (createResult.success && createResult.data) {
+          State.currentProject = { id: createResult.data.id };
+        } else {
+          throw new Error('项目创建失败');
+        }
+      }
+
+      const sceneDescription = State.selectedScene === 'custom' ? State.customScene : '';
+      const result = await apiRequest(`/scenes/${State.currentProject.id}/scene`, {
+        method: 'POST',
+        body: JSON.stringify({
+          scene_type: State.selectedScene || 'studio',
+          scene_description: sceneDescription,
+          original_image_url: State.uploadedImage
+        })
+      });
+
+      if (result.success && result.data) {
+        State.sceneGenerated = true;
+        State.processedImage = result.data.processed_image_url || State.uploadedImage;
+        State.sceneType = result.data.scene_type;
+        State.sceneDescription = result.data.scene_description;
+        showToast('场景生成完成');
+
+        // 保持在当前页面，只更新图像
+        render();
+      } else {
+        throw new Error(result.message || '场景生成失败');
+      }
+    } catch (error) {
+      showToast(error.message || '场景生成失败', 'error');
+      console.error('场景生成错误:', error);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '生成场景'; }
+      render();
+    }
+  })();
+}
+
+/* ================================================================
+   AI CHECK (SIMULATED)
+   ================================================================ */
+function runAICheck() {
+  const text = State.scriptText;
+  if (!text) return;
+
+  const btn = document.querySelector('[data-action="aiCheck"]');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner" style="width:14px;height:14px;border-width:2px"></span> AI 分析中...'; }
+
+  (async () => {
+    try {
+      let projectId = State.currentProject?.id;
+      
+      if (!projectId) {
+        const createResult = await apiRequest('/projects', {
+          method: 'POST',
+          body: JSON.stringify({ name: `数字人项目_${Date.now()}` })
+        });
+        if (createResult.success && createResult.data) {
+          projectId = createResult.data.id;
+          State.currentProject = { id: projectId };
+        }
+      }
+      
+      if (!projectId) {
+        throw new Error('项目创建失败');
+      }
+      
+      const result = await apiRequest(`/segments/${projectId}/segments`, {
+        method: 'POST',
+        body: JSON.stringify({
+          script_text: text,
+          action_text: State.actionText || ''
+        })
+      });
+      
+      if (result.success && result.data) {
+        State.segments = result.data.map(seg => ({
+          id: seg.id,
+          original: seg.original_text,
+          revised: seg.revised_text,
+          duration: seg.duration
+        }));
+        State.segmentsGenerated = true;
+        showToast('AI校验分段完成');
+
+        // 自动进入下一步
+        setTimeout(() => {
+          State.currentStep = 3;  // 应该是步骤3，即核心制作界面
+          render();
+        }, 1000); // 稍微延迟以确保用户看到成功提示
+      } else {
+        throw new Error(result.message || 'AI校验失败');
+      }
+    } catch (error) {
+      showToast(error.message || 'AI校验失败', 'error');
+      console.error('AI校验错误:', error);
+    } finally {
+      if (btn) { 
+        btn.disabled = false; 
+        btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a4 4 0 0 1 4 4c0 1.95-1.4 3.58-3.25 3.93L12 22"/><path d="M8 6a4 4 0 0 1 8 0"/><path d="M6 12h12"/></svg> AI 校验并分段';
+      }
+      render();
+    }
+  })();
+}
+
+/* ================================================================
+   TASK GENERATION (SIMULATED)
+   ================================================================ */
+function startGeneration() {
+  const projectId = State.currentProject?.id;
+  if (!projectId || !State.segments || State.segments.length === 0) {
+    showToast('请先完成AI校验分段', 'error');
+    return;
+  }
+
+  const btn = document.querySelector('[data-action="startGen"]');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner" style="width:14px;height:14px;border-width:2px"></span> 生成中...'; }
+
+  (async () => {
+    try {
+      const result = await apiRequest(`/tasks/${projectId}/tasks`, {
+        method: 'POST',
+        body: JSON.stringify({
+          segments: State.segments.map(seg => ({
+            id: seg.id,
+            revised_text: seg.revised,
+            duration: seg.duration
+          })),
+          action_text: State.actionText || '',
+          voice_type: State.voiceType || 'female',
+          workflow_id: State.workflowId || '2044707038609018882',
+          concurrency: 5
+        })
+      });
+
+      if (result.success && result.data) {
+        State.tasks = result.data.map((t, i) => ({
+          id: t.id,
+          text: t.revised_text || State.segments[i]?.revised || '',
+          action: t.action_text || '',
+          status: t.status,
+          progress: t.progress,
+          duration: t.segment_duration || State.segments[i]?.duration || 0,
+          progressText: t.progress_text || '等待中...',
+          rhTaskId: t.rh_task_id,
+          resultUrl: t.result_url
+        }));
+        State.currentStep = 4;
+        showToast(result.message || '任务已创建');
+        startTasksSync();
+      } else {
+        throw new Error(result.message || '任务创建失败');
+      }
+    } catch (error) {
+      showToast(error.message || '任务创建失败', 'error');
+      console.error('任务创建错误:', error);
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerHTML = '开始生成'; }
+      render();
+    }
+  })();
+}
+
+let tasksSyncInterval = null;
+
+function startTasksSync() {
+  if (tasksSyncInterval) clearInterval(tasksSyncInterval);
+  // 增加同步间隔时间以减少闪烁
+  tasksSyncInterval = setInterval(syncTasks, 10000); // 从5秒增加到10秒
+  syncTasks();
+}
+
+function stopTasksSync() {
+  if (tasksSyncInterval) {
+    clearInterval(tasksSyncInterval);
+    tasksSyncInterval = null;
+  }
+}
+
+async function syncTasks() {
+  const projectId = State.currentProject?.id;
+  if (!projectId) { stopTasksSync(); return; }
+
+  try {
+    const result = await apiRequest(`/tasks/${projectId}/tasks/sync`, { method: 'GET' });
+    if (result.success && result.data) {
+      const { tasks: updatedTasks, projectStatus } = result.data;
+      const newTasks = updatedTasks.map(t => ({
+        id: t.id,
+        text: t.revised_text || '',
+        action: t.action_text || '',
+        status: t.status,
+        progress: t.progress,
+        duration: t.segment_duration || 0,
+        progressText: t.progress_text || '',
+        rhTaskId: t.rh_task_id,
+        resultUrl: t.result_url
+      }));
+
+      // 检查任务状态是否真的发生了变化
+      const tasksChanged = JSON.stringify(State.tasks) !== JSON.stringify(newTasks);
+      const projectStatusChanged = State.projects.length > 0 && State.projects[0].status !== projectStatus;
+
+      State.tasks = newTasks;
+
+      if (State.projects.length > 0) {
+        State.projects[0].status = projectStatus;
+      }
+
+      const allDone = State.tasks.every(t =>
+        t.status === 'completed' || t.status === 'failed' || t.status === 'stopped'
+      );
+      if (allDone) {
+        stopTasksSync();
+        showToast(projectStatus === 'completed' ? '全部任务已完成' : '任务执行完成');
+      }
+
+      // 只有在状态真正发生变化时才重新渲染，减少页面闪烁
+      if (tasksChanged || projectStatusChanged) {
+        render();
+      }
+    }
+  } catch (error) {
+    console.error('同步任务状态失败:', error);
+  }
+}
+
+/* ================================================================
+   ADMIN FUNCTIONS
+   ================================================================ */
+function toggleUserStatus(id) {
+  const u = State.adminUsers.find(u => u.id === id);
+  if (u) {
+    u.status = u.status === 'active' ? 'disabled' : 'active';
+    render();
+    showToast(`用户已${u.status==='active'?'启用':'禁用'}`, 'success', true);
+  }
+}
+
+function saveAPIConfig(type) {
+  if (type === 'image') {
+    const t = document.getElementById('imgType');
+    const m = document.getElementById('imgModel');
+    const u = document.getElementById('imgUrl');
+    const k = document.getElementById('imgKey');
+    if (t&&m&&u&&k) {
+      State.apiConfigs.image = {type:t.value,model:m.value,url:u.value,key:k.value};
+    }
+  } else if (type === 'text') {
+    const t = document.getElementById('textType');
+    const u = document.getElementById('textUrl');
+    const k = document.getElementById('textKey');
+    const d = document.getElementById('textMaxDur');
+    const c = document.getElementById('textMinChars');
+    if (t&&u&&k) {
+      State.apiConfigs.text = {type:t.value,url:u.value,key:k.value,maxDuration:parseInt(d?.value||30),minChars:parseInt(c?.value||50)};
+    }
+  } else if (type === 'digitalHuman') {
+    const k = document.getElementById('rhKey');
+    const w = document.getElementById('rhWorkflow');
+    const c = document.getElementById('rhConcurrency');
+    if (k&&w) {
+      State.apiConfigs.digitalHuman = {key:k.value,workflowId:w.value,concurrency:parseInt(c?.value||5)};
+    }
+  }
+  showToast('配置已保存', 'success', true);
+}
+
+function testAPIConnection(action) {
+  showToast('正在测试连接...', 'info', true);
+  setTimeout(() => showToast('连接测试成功', 'success', true), 1200);
+}
+
+function saveWorkflowParams() {
+  const get = (id) => document.getElementById(id);
+  const d = get('wfDuration'), r = get('wfResolution'), e = get('wfExpand');
+  const s = get('wfSteps'), dy = get('wfDynamic'), mo = get('wfMotion');
+  if (d) State.workflowParams.duration = parseFloat(d.value);
+  if (r) State.workflowParams.min_resolution = parseInt(r.value);
+  if (e) State.workflowParams.expand_ratio = parseFloat(e.value);
+  if (s) State.workflowParams.inference_steps = parseInt(s.value);
+  if (dy) State.workflowParams.dynamic_scale = parseFloat(dy.value);
+  if (mo) State.workflowParams.motion_scale = parseFloat(mo.value);
+  showToast('工作流参数已保存', 'success', true);
+}
+
+/* ================================================================
+   INIT
+   ================================================================ */
+render();
+</script>
+</body>
+</html>

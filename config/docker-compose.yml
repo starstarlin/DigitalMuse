@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: digital_muse_postgres
+    environment:
+      POSTGRES_DB: digital_muse
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../backend/server/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: digital_muse_app
+    environment:
+      NODE_ENV: production
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: digital_muse
+      DB_USER: postgres
+      DB_PASSWORD: postgres123
+      PORT: 3000
+      JWT_SECRET: your-super-secret-jwt-key-change-in-production
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
+      DASHSCOPE_API_URL: ${DASHSCOPE_API_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      RUNNINGHUB_API_KEY: ${RUNNINGHUB_API_KEY}
+      RUNNINGHUB_API_URL: ${RUNNINGHUB_API_URL:-https://www.runninghub.cn/api}
+      IMAGE_SERVICE_URL: ${IMAGE_SERVICE_URL:-https://api.example.com/v1/image/edit}
+      IMAGE_API_KEY: ${IMAGE_API_KEY}
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./uploads:/app/uploads
+
+volumes:
+  postgres_data:

@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Runtime uploads and generated assets
+uploads/
+backend/server/uploads/
+
+# Local app settings
+.claude/
+
+# Runtime config/data
+config/api-configs.json
+config/projects.json
+config/audio-library.json
+
+# Build outputs
+dist/
+build/
+coverage/
+.next/
+
+# OS/editor files
+.DS_Store
+.idea/
+.vscode/
