@@ -60,8 +60,10 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 const UPLOADS_DIR = path.join(__dirname, '..', 'uploads');
+const MERGED_UPLOADS_DIR = path.join(UPLOADS_DIR, 'merged');
 const AUDIO_LIBRARY_FILE_PATH = path.join(__dirname, '../config/audio-library.json');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(MERGED_UPLOADS_DIR, { recursive: true });
 app.use('/uploads', express.static(UPLOADS_DIR));
 
 const audioUpload = multer({
@@ -73,6 +75,17 @@ const audioUpload = multer({
     }
   }),
   limits: { fileSize: 50 * 1024 * 1024 }
+});
+
+const mergedVideoUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, MERGED_UPLOADS_DIR),
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase() || '.webm';
+      cb(null, `merged-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+    }
+  }),
+  limits: { fileSize: 1024 * 1024 * 1024 }
 });
 
 function sendMockImage(res, title = 'Mock image') {
@@ -205,6 +218,18 @@ function saveAudioLibraryToFile(audios) {
   }
 }
 
+function getProjectMergedVideos(project) {
+  return Array.isArray(project?.merged_videos) ? project.merged_videos : [];
+}
+
+function parseSourceTaskIds(value) {
+  if (Array.isArray(value)) return value.map(item => String(item)).filter(Boolean);
+  return String(value || '')
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
 async function downloadFileToUploads(fileUrl, prefix = 'saved-audio') {
   const response = await axios.get(fileUrl, {
     responseType: 'arraybuffer',
@@ -304,6 +329,7 @@ function applyProjectFields(project, body = {}) {
     'action_text',
     'segments',
     'tasks',
+    'merged_videos',
     'selected_voice',
     'uploaded_audio_url',
     'uploaded_audio_name'
@@ -980,7 +1006,20 @@ function normalizeRunningHubTaskStatus(rawStatus) {
 }
 
 function findRunningHubOutput(outputs, params) {
-  const items = Array.isArray(outputs) ? outputs : [];
+  const flattenOutputs = input => {
+    if (Array.isArray(input)) {
+      return input.flatMap(flattenOutputs);
+    }
+    if (input && typeof input === 'object') {
+      const nested = [];
+      if (Array.isArray(input.outputs)) nested.push(...flattenOutputs(input.outputs));
+      if (Array.isArray(input.data)) nested.push(...flattenOutputs(input.data));
+      if (input.params && typeof input.params === 'object') nested.push(input.params);
+      return [input, ...nested];
+    }
+    return [];
+  };
+  const items = flattenOutputs(outputs);
   const videoNodeId = String(params.video_output_node_id || '').trim();
   const getOutputUrl = item => item?.fileUrl || item?.cosUrl || item?.cos_url || item?.url || item?.mediaUrl || '';
   return items.find(item => String(item.nodeId || '') === videoNodeId && /mp4|video/i.test(String(item.fileType || getOutputUrl(item) || '')))
@@ -1352,6 +1391,100 @@ app.get('/api/projects/:id', authenticateToken, (req, res) => {
     success: true,
     data: project
   });
+});
+
+app.post('/api/projects/:id/merged-videos', authenticateToken, mergedVideoUpload.single('video'), (req, res) => {
+  const id = String(req.params.id);
+  const projectIndex = mockProjects.findIndex(item => String(item.id) === id && Number(item.user_id) === Number(req.user.id));
+
+  if (projectIndex === -1) {
+    return res.status(404).json({
+      success: false,
+      message: '项目不存在或已删除'
+    });
+  }
+
+  if (!req.file) {
+    return res.status(400).json({
+      success: false,
+      message: '缺少合并后的视频文件'
+    });
+  }
+
+  const mergedVideos = getProjectMergedVideos(mockProjects[projectIndex]);
+  const fileUrl = `/uploads/merged/${req.file.filename}`;
+  const mergedItem = {
+    id: `merged-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
+    url: fileUrl,
+    file_name: req.file.originalname || req.file.filename,
+    stored_name: req.file.filename,
+    mime_type: req.file.mimetype || 'video/webm',
+    size: Number(req.file.size || 0),
+    created_at: new Date().toISOString(),
+    segments_count: Number(req.body.segments_count || 0),
+    duration_seconds: Number(req.body.duration_seconds || 0),
+    source_task_ids: parseSourceTaskIds(req.body.source_task_ids)
+  };
+
+  mergedVideos.unshift(mergedItem);
+  mockProjects[projectIndex].merged_videos = mergedVideos;
+  mockProjects[projectIndex].updated_at = new Date().toISOString();
+  saveProjectsToFile(mockProjects);
+
+  res.status(201).json({
+    success: true,
+    data: {
+      item: mergedItem,
+      merged_videos: mergedVideos
+    },
+    message: '合并视频已保存'
+  });
+});
+
+app.get('/api/projects/:id/merged-videos/:mergeId/video', authenticateToken, (req, res) => {
+  const id = String(req.params.id);
+  const mergeId = String(req.params.mergeId);
+  const project = mockProjects.find(item => String(item.id) === id && Number(item.user_id) === Number(req.user.id));
+
+  if (!project) {
+    return res.status(404).json({
+      success: false,
+      message: '项目不存在或已删除'
+    });
+  }
+
+  const mergedItem = getProjectMergedVideos(project).find(item => String(item.id) === mergeId);
+  if (!mergedItem) {
+    return res.status(404).json({
+      success: false,
+      message: '合并视频不存在'
+    });
+  }
+
+  const relativeUrl = String(mergedItem.url || '').trim();
+  if (!relativeUrl.startsWith('/uploads/')) {
+    return res.status(400).json({
+      success: false,
+      message: '合并视频地址无效'
+    });
+  }
+
+  const localPath = path.join(UPLOADS_DIR, relativeUrl.replace(/^\/uploads\/?/, ''));
+  if (!localPath.startsWith(UPLOADS_DIR) || !fs.existsSync(localPath)) {
+    return res.status(404).json({
+      success: false,
+      message: '合并视频文件不存在'
+    });
+  }
+
+  res.setHeader('Content-Type', mergedItem.mime_type || 'video/webm');
+  const fileName = String(mergedItem.file_name || path.basename(localPath)).replace(/"/g, '');
+  if (req.query.download === '1') {
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+  } else {
+    res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
+  }
+  res.sendFile(localPath);
 });
 
 app.put('/api/projects/:id', authenticateToken, (req, res) => {
@@ -1800,6 +1933,46 @@ app.get('/api/tasks/:projectId/tasks', authenticateToken, (req, res) => {
   });
 });
 
+app.get('/api/tasks/:projectId/tasks/:taskId/video', authenticateToken, async (req, res) => {
+  const { projectId, taskId } = req.params;
+  const payload = getOwnedProjectTask(projectId, req.user.id, taskId);
+  if (payload.error) {
+    return res.status(404).json({ success: false, message: payload.error });
+  }
+  const { task } = payload;
+  const sourceUrl = String(task.result_url || '').trim();
+  if (!sourceUrl) {
+    return res.status(404).json({ success: false, message: '当前任务还没有可用的视频文件' });
+  }
+
+  try {
+    const upstream = await axios.get(sourceUrl, {
+      responseType: 'arraybuffer',
+      timeout: 120000,
+      maxRedirects: 5,
+      headers: {
+        'User-Agent': 'Mozilla/5.0'
+      }
+    });
+    const fileName = path.basename(new URL(sourceUrl).pathname) || `digitalmuse-task-${task.segment_index || 0 + 1}.mp4`;
+    const contentType = upstream.headers['content-type'] || 'video/mp4';
+    res.setHeader('Content-Type', contentType);
+    if (req.query.download === '1') {
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    } else {
+      res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
+    }
+    res.send(Buffer.from(upstream.data));
+  } catch (error) {
+    const upstreamStatus = error.response?.status;
+    const upstreamMessage = stringifyUpstreamData(error.response?.data) || error.message || '未知错误';
+    res.status(502).json({
+      success: false,
+      message: `视频文件获取失败${upstreamStatus ? `（上游HTTP ${upstreamStatus}）` : ''}: ${upstreamMessage}`
+    });
+  }
+});
+
 app.post('/api/tasks/:projectId/tasks/:taskId/remove', authenticateToken, (req, res) => {
   const { projectId, taskId } = req.params;
   const payload = getOwnedProjectTask(projectId, req.user.id, taskId);
@@ -2232,7 +2405,8 @@ app.get('/api/health', (req, res) => {
 // Middleware to authenticate JWT token
 function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
+  const queryToken = String(req.query.access_token || req.query.token || '').trim();
+  const token = (authHeader && authHeader.split(' ')[1]) || queryToken; // Bearer TOKEN or query token for direct file open/download
 
   if (!token) {
     return res.status(401).json({ success: false, message: '访问令牌缺失' });

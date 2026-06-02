@@ -298,6 +298,10 @@ textarea.input-dark{resize:vertical;min-height:100px;line-height:1.6}
 .tcard-actions .btn{flex:1;min-width:0;padding:9px 8px;font-size:12px}
 .merge-area{margin-top:24px;padding:20px 24px;background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:var(--radius-lg);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .merge-area p{font-size:14px;color:var(--text-secondary)}
+.merge-list{display:grid;gap:16px;margin-top:16px}
+.merge-item{padding:18px 20px;background:var(--bg-card);border:1px solid var(--bg-card-border);border-radius:var(--radius);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.merge-item-title{font-size:15px;font-weight:600;color:var(--text-primary)}
+.merge-item-meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--text-secondary);font-size:13px;margin-top:6px}
 
 /* === ADMIN === */
 .admin-layout{display:flex;min-height:100vh}
@@ -450,6 +454,9 @@ const State = {
   workflowAudioOptions: [],
   // Queue
   tasks: [],
+  mergedVideos: [],
+  isMergingVideos: false,
+  mergeProgressText: '',
   selectedTaskIds: [],
   // Admin
   adminPage: 'users',
@@ -563,7 +570,8 @@ function resolveApiBase() {
     if (window.location && ['8080', '8081', ''].includes(window.location.port)) {
       localStorage.removeItem('API_BASE_OVERRIDE');
       localStorage.removeItem('API_BASE');
-      return 'http://localhost:3000/api';
+      const localHost = window.location.hostname || '127.0.0.1';
+      return `${window.location.protocol}//${localHost}:3000/api`;
     }
   } catch (e) {
     // ignore
@@ -594,7 +602,16 @@ function resolveApiBase() {
     // ignore
   }
 
-  return 'http://localhost:3000/api';
+  try {
+    if (window.location && window.location.protocol.startsWith('http')) {
+      const localHost = window.location.hostname || '127.0.0.1';
+      return `${window.location.protocol}//${localHost}:3000/api`;
+    }
+  } catch (e) {
+    // ignore
+  }
+
+  return 'http://127.0.0.1:3000/api';
 }
 
 const API_BASE = resolveApiBase();
@@ -800,6 +817,381 @@ async function apiRequest(endpoint, options = {}) {
     console.error('API Error:', error);
     throw error;
   }
+}
+
+async function apiFetchBlob(endpoint, options = {}) {
+  const url = `${API_BASE}${endpoint}`;
+  const headers = {
+    ...options.headers
+  };
+  const token = getToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers
+  });
+
+  if (!response.ok) {
+    let message = `HTTP ${response.status}: ${response.statusText}`;
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      try {
+        const data = await response.json();
+        message = data.message || message;
+      } catch (error) {
+        // ignore parse error and keep fallback message
+      }
+    } else {
+      const text = await response.text();
+      if (text) message = text.slice(0, 200);
+    }
+    throw new Error(message);
+  }
+
+  return response.blob();
+}
+
+function buildTaskVideoUrl(projectId, taskId, options = {}) {
+  const token = getToken();
+  if (!token) {
+    throw new Error('登录状态已失效，请重新登录后再试');
+  }
+
+  const base = (() => {
+    try {
+      if (window.location && window.location.protocol.startsWith('http')) {
+        return `${window.location.origin}/api`;
+      }
+    } catch (e) {
+      // ignore
+    }
+    return API_BASE;
+  })();
+
+  const url = new URL(`${base}/tasks/${projectId}/tasks/${taskId}/video`);
+  url.searchParams.set('access_token', token);
+  if (options.download) {
+    url.searchParams.set('download', '1');
+  }
+  return url.toString();
+}
+
+function triggerNativeDownload(url, filename = '') {
+  const link = document.createElement('a');
+  link.href = url;
+  link.rel = 'noopener';
+  link.download = filename || '';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  setTimeout(() => link.remove(), 1000);
+}
+
+function buildMergedVideoUrl(projectId, mergeId, options = {}) {
+  const token = getToken();
+  if (!token) {
+    throw new Error('登录状态已失效，请重新登录后再试');
+  }
+
+  const base = (() => {
+    try {
+      if (window.location && window.location.protocol.startsWith('http')) {
+        return `${window.location.origin}/api`;
+      }
+    } catch (e) {
+      // ignore
+    }
+    return API_BASE;
+  })();
+
+  const url = new URL(`${base}/projects/${projectId}/merged-videos/${mergeId}/video`);
+  url.searchParams.set('access_token', token);
+  if (options.download) {
+    url.searchParams.set('download', '1');
+  }
+  return url.toString();
+}
+
+function pickSupportedMergeMimeType() {
+  if (!window.MediaRecorder) return '';
+  const candidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=h264,aac',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm'
+  ];
+  return candidates.find(type => MediaRecorder.isTypeSupported(type)) || '';
+}
+
+function getVideoExtensionByMimeType(mimeType) {
+  return String(mimeType || '').toLowerCase().includes('mp4') ? '.mp4' : '.webm';
+}
+
+function loadVideoMetadata(video, src) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      video.onloadedmetadata = null;
+      video.onerror = null;
+    };
+    video.onloadedmetadata = () => {
+      cleanup();
+      resolve();
+    };
+    video.onerror = () => {
+      cleanup();
+      reject(new Error('片段视频加载失败'));
+    };
+    video.src = src;
+    video.load();
+  });
+}
+
+function waitForVideoEnded(video) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      video.onended = null;
+      video.onerror = null;
+    };
+    video.onended = () => {
+      cleanup();
+      resolve();
+    };
+    video.onerror = () => {
+      cleanup();
+      reject(new Error('片段视频播放失败'));
+    };
+  });
+}
+
+async function mergeCompletedTaskVideos() {
+  if (State.isMergingVideos) return;
+
+  const completedTasks = State.tasks
+    .filter(task => task.status === 'completed' && task.resultUrl)
+    .sort((a, b) => Number(a.segmentIndex || 0) - Number(b.segmentIndex || 0));
+
+  if (!State.currentProject?.id) {
+    showToast('请先保存项目后再合并', 'error');
+    return;
+  }
+  if (completedTasks.length < 2) {
+    showToast('至少需要 2 个已完成片段才能合并', 'error');
+    return;
+  }
+  if (!window.MediaRecorder) {
+    showToast('当前浏览器不支持视频合并，请换桌面浏览器再试', 'error');
+    return;
+  }
+
+  const mimeType = pickSupportedMergeMimeType();
+  if (!mimeType) {
+    showToast('当前浏览器缺少可用的视频编码能力，暂时无法合并', 'error');
+    return;
+  }
+
+  State.isMergingVideos = true;
+  State.mergeProgressText = '正在准备合并环境...';
+  renderCurrentStepContentOnly();
+
+  const workbench = document.createElement('div');
+  workbench.style.cssText = 'position:fixed;left:-99999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+  const video = document.createElement('video');
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  if (!ctx) {
+    State.isMergingVideos = false;
+    State.mergeProgressText = '';
+    renderCurrentStepContentOnly();
+    showToast('当前浏览器无法创建视频画布', 'error');
+    return;
+  }
+
+  video.crossOrigin = 'anonymous';
+  video.preload = 'auto';
+  video.playsInline = true;
+  video.muted = false;
+  video.volume = 1;
+  workbench.appendChild(video);
+  workbench.appendChild(canvas);
+  document.body.appendChild(workbench);
+
+  let audioContext = null;
+  let destination = null;
+  let sourceNode = null;
+  let gainNode = null;
+  let canvasStream = null;
+  let mergedStream = null;
+  let recorder = null;
+  let rafId = 0;
+  let keepDrawing = true;
+
+  const cleanup = async () => {
+    keepDrawing = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    try {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    } catch (e) {
+      // ignore
+    }
+    if (recorder && recorder.state !== 'inactive') {
+      try { recorder.stop(); } catch (e) { /* ignore */ }
+    }
+    if (mergedStream) {
+      mergedStream.getTracks().forEach(track => track.stop());
+    }
+    if (canvasStream) {
+      canvasStream.getTracks().forEach(track => track.stop());
+    }
+    if (sourceNode) {
+      try { sourceNode.disconnect(); } catch (e) { /* ignore */ }
+    }
+    if (gainNode) {
+      try { gainNode.disconnect(); } catch (e) { /* ignore */ }
+    }
+    if (destination) {
+      destination.stream.getTracks().forEach(track => track.stop());
+    }
+    if (audioContext) {
+      try { await audioContext.close(); } catch (e) { /* ignore */ }
+    }
+    workbench.remove();
+  };
+
+  try {
+    await loadVideoMetadata(video, buildTaskVideoUrl(State.currentProject.id, completedTasks[0].id));
+    canvas.width = Math.max(2, video.videoWidth || 720);
+    canvas.height = Math.max(2, video.videoHeight || 1280);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    canvasStream = canvas.captureStream(25);
+
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextCtor) {
+      audioContext = new AudioContextCtor();
+      destination = audioContext.createMediaStreamDestination();
+      sourceNode = audioContext.createMediaElementSource(video);
+      gainNode = audioContext.createGain();
+      gainNode.gain.value = 0;
+      sourceNode.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      sourceNode.connect(destination);
+    }
+
+    const tracks = [...canvasStream.getVideoTracks()];
+    if (destination?.stream) {
+      tracks.push(...destination.stream.getAudioTracks());
+    }
+    mergedStream = new MediaStream(tracks);
+
+    const chunks = [];
+    const mergedBlobPromise = new Promise((resolve, reject) => {
+      recorder = new MediaRecorder(mergedStream, { mimeType });
+      recorder.ondataavailable = event => {
+        if (event.data && event.data.size > 0) chunks.push(event.data);
+      };
+      recorder.onerror = () => reject(new Error('录制合并视频失败'));
+      recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+    });
+
+    const drawFrame = () => {
+      if (keepDrawing) {
+        if (video.readyState >= 2) {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        }
+        rafId = requestAnimationFrame(drawFrame);
+      }
+    };
+
+    recorder.start(1000);
+    drawFrame();
+
+    let totalDuration = 0;
+    for (let index = 0; index < completedTasks.length; index++) {
+      const task = completedTasks[index];
+      totalDuration += Number(task.duration || 0);
+      State.mergeProgressText = `正在合并第 ${index + 1}/${completedTasks.length} 段...`;
+      renderCurrentStepContentOnly();
+
+      await loadVideoMetadata(video, buildTaskVideoUrl(State.currentProject.id, task.id));
+      if (audioContext && audioContext.state === 'suspended') {
+        try { await audioContext.resume(); } catch (e) { /* ignore */ }
+      }
+      const endedPromise = waitForVideoEnded(video);
+      await video.play();
+      await endedPromise;
+    }
+
+    keepDrawing = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    recorder.stop();
+    const mergedBlob = await mergedBlobPromise;
+
+    if (!mergedBlob.size) {
+      throw new Error('合并结果为空，请重试');
+    }
+
+    State.mergeProgressText = '正在保存合并结果...';
+    renderCurrentStepContentOnly();
+
+    const ext = getVideoExtensionByMimeType(mimeType);
+    const mergedFile = new File([mergedBlob], `merged-${State.currentProject.id}-${Date.now()}${ext}`, {
+      type: mergedBlob.type || mimeType
+    });
+    const formData = new FormData();
+    formData.append('video', mergedFile);
+    formData.append('segments_count', String(completedTasks.length));
+    formData.append('duration_seconds', String(totalDuration));
+    formData.append('source_task_ids', completedTasks.map(task => task.id).join(','));
+
+    const result = await apiUpload(`/projects/${State.currentProject.id}/merged-videos`, formData);
+    if (!result.success) {
+      throw new Error(result.message || '保存合并视频失败');
+    }
+
+    State.mergedVideos = Array.isArray(result.data?.merged_videos) ? result.data.merged_videos.map(item => ({
+      id: item.id,
+      url: item.url || '',
+      fileName: item.file_name || item.stored_name || '',
+      createdAt: item.created_at || '',
+      segmentsCount: Number(item.segments_count || 0),
+      durationSeconds: Number(item.duration_seconds || 0),
+      size: Number(item.size || 0),
+      mimeType: item.mime_type || 'video/webm'
+    })) : [];
+
+    showToast(`合并完成，已生成 ${ext === '.mp4' ? 'MP4' : 'WebM'} 文件`, 'success');
+  } catch (error) {
+    console.error('合并视频失败:', error);
+    showToast(error.message || '合并失败', 'error');
+  } finally {
+    await cleanup();
+    State.isMergingVideos = false;
+    State.mergeProgressText = '';
+    renderCurrentStepContentOnly();
+  }
+}
+
+function formatMergedVideoSize(bytes) {
+  const size = Number(bytes || 0);
+  if (!size) return '未知大小';
+  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatMergedVideoTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 // 加载API配置
@@ -1166,6 +1558,20 @@ function renderCurrentStepContentOnly() {
 
 function findTaskIndexById(taskId) {
   return State.tasks.findIndex(task => String(task.id) === String(taskId));
+}
+
+function computeProjectStatusFromTasks(tasks) {
+  const list = Array.isArray(tasks) ? tasks : [];
+  if (!list.length) return 'draft';
+  const hasActive = list.some(task => ['queued', 'running'].includes(task.status));
+  const hasCompleted = list.some(task => task.status === 'completed');
+  const hasFailed = list.some(task => ['failed', 'stopped'].includes(task.status));
+  const hasOnlyRemoved = list.every(task => task.status === 'removed');
+  if (hasActive) return 'processing';
+  if (hasOnlyRemoved) return 'draft';
+  if (hasFailed) return hasCompleted ? 'failed' : 'failed';
+  if (hasCompleted) return 'completed';
+  return 'draft';
 }
 
 function canNavigateToStep(step) {
@@ -1551,11 +1957,10 @@ function renderSegments() {
     </div>
     <div class="segment-cards">
       ${State.segments.map((seg,i) => `<div class="segment-card">
-        <label style="position:absolute;top:12px;left:12px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);cursor:pointer">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
           <input type="checkbox" ${State.selectedSegmentIds.includes(String(seg.id)) ? 'checked' : ''} data-action="toggleSegmentSelection" data-segment-id="${seg.id}" data-no-bubble="true">
-          选中
-        </label>
-        <div class="seg-num">${i+1}</div>
+          <div class="seg-num" style="margin-bottom:0">${i+1}</div>
+        </div>
         <div class="seg-duration">≈${seg.duration}s</div>
         ${seg.original !== seg.revised ? `<div class="seg-original">${seg.original}</div>` : ''}
         <div class="seg-revised">${seg.revised}</div>
@@ -1606,6 +2011,7 @@ function renderVoiceArea() {
 function renderStep4() {
   const activeTasks = State.tasks.filter(t => t.status !== 'removed');
   const removedTasks = State.tasks.filter(t => t.status === 'removed');
+  const mergedVideos = Array.isArray(State.mergedVideos) ? State.mergedVideos : [];
   const selectedTasks = State.tasks.filter(t => State.selectedTaskIds.includes(String(t.id)));
   const selectedQueued = selectedTasks.filter(t => t.status === 'queued').length;
   const selectedRunningOrQueued = selectedTasks.filter(t => ['running', 'queued'].includes(t.status)).length;
@@ -1620,6 +2026,7 @@ function renderStep4() {
   const pagePercent = total > 0 ? Math.round((activeTasks.reduce((s,t)=> s + (t.status==='completed'?100 : t.status==='failed'||t.status==='stopped'?100 : t.progress), 0)) / total) : 0;
   const allFinished = activeTasks.length > 0 && activeTasks.every(t => t.status==='completed'||t.status==='failed'||t.status==='stopped');
   const allCompleted = completed === total && total > 0;
+  const canMergeCompleted = completed > 1;
   const imgSrc = resolveMediaUrl(State.processedImage || State.uploadedImage || State.uploadedImageUrl || '');
   const imgPreviewKind = State.processedImage ? 'processed' : 'uploaded';
   const statusMap = {queued:'排队中',running:'生成中',completed:'已完成',failed:'失败',stopped:'已停止',removed:'已移出'};
@@ -1628,11 +2035,8 @@ function renderStep4() {
     const statusCls = 's-'+t.status;
     return `<div class="tcard">
       <div class="tcard-header">
-        <div style="display:flex;align-items:center;gap:10px;min-width:0">
-          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);cursor:pointer" data-no-bubble="true">
-            <input type="checkbox" ${State.selectedTaskIds.includes(String(t.id)) ? 'checked' : ''} data-action="toggleTaskSelection" data-task-id="${t.id}" data-no-bubble="true">
-            选中
-          </label>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0">
+          <input type="checkbox" ${State.selectedTaskIds.includes(String(t.id)) ? 'checked' : ''} data-action="toggleTaskSelection" data-task-id="${t.id}" data-no-bubble="true">
           <span class="tcard-num"><i>${Number(t.segmentIndex ?? i) + 1}</i>片段 ${Number(t.segmentIndex ?? i) + 1}</span>
         </div>
         <span class="tcard-status ${statusCls}">${statusLabel}</span>
@@ -1711,6 +2115,36 @@ function renderStep4() {
     </div>`;
   };
 
+  const mergedListHtml = mergedVideos.length ? `
+    <div class="merge-area">
+      <p>已合并视频</p>
+      <div class="merge-list" style="width:100%">
+        ${mergedVideos.map((item, index) => {
+          const previewUrl = buildMergedVideoUrl(State.currentProject.id, item.id);
+          const downloadUrl = buildMergedVideoUrl(State.currentProject.id, item.id, { download: true });
+          const fileName = escapeHtml(item.fileName || `merged-${item.id}${getVideoExtensionByMimeType(item.mimeType)}`);
+          return `
+            <div class="merge-item">
+              <div>
+                <div class="merge-item-title">合并结果 ${mergedVideos.length - index}</div>
+                <div class="merge-item-meta">
+                  <span>${item.segmentsCount || 0} 个片段</span>
+                  <span>约 ${item.durationSeconds || 0} 秒</span>
+                  <span>${formatMergedVideoSize(item.size)}</span>
+                  ${item.createdAt ? `<span>${formatMergedVideoTime(item.createdAt)}</span>` : ''}
+                </div>
+              </div>
+              <div style="display:flex;gap:12px;flex-wrap:wrap">
+                <a class="btn btn-ghost" href="${previewUrl}" target="_blank" rel="noopener">预览</a>
+                <a class="btn btn-primary" href="${downloadUrl}" download="${fileName}" target="_blank" rel="noopener">下载</a>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
+
   return `<h2 style="font-size:20px;font-weight:600;margin-bottom:4px">生成视频</h2>
     <p style="color:var(--text-secondary);font-size:14px;margin-bottom:20px">共 ${total} 个片段</p>
 
@@ -1759,19 +2193,20 @@ function renderStep4() {
     ` : ''}
 
     ${allCompleted ? `<div class="merge-area">
-      <p>所有 ${total} 个片段已生成完毕</p>
+      <p>${State.isMergingVideos ? State.mergeProgressText : `所有 ${total} 个片段已生成完毕`}</p>
       <div style="display:flex;gap:12px">
         <button class="btn btn-ghost" data-action="downloadAll">批量下载</button>
-        <button class="btn btn-primary" data-action="mergeAll">合并所有片段</button>
+        <button class="btn btn-primary" data-action="mergeAll" ${State.isMergingVideos || !canMergeCompleted ? 'disabled' : ''}>${State.isMergingVideos ? '正在合并...' : '合并所有片段'}</button>
       </div>
     </div>` : ''}
     ${allFinished && !allCompleted ? `<div class="merge-area">
-      <p>任务已结束，${completed} 个成功 / ${failed+stopped} 个未完成</p>
+      <p>${State.isMergingVideos ? State.mergeProgressText : `任务已结束，${completed} 个成功 / ${failed+stopped} 个未完成`}</p>
       <div style="display:flex;gap:12px">
         ${completed>0?`<button class="btn btn-ghost" data-action="downloadAll">下载已完成</button>`:''}
-        ${completed>1?`<button class="btn btn-primary" data-action="mergeAll">合并已完成片段</button>`:''}
+        ${completed>1?`<button class="btn btn-primary" data-action="mergeAll" ${State.isMergingVideos || !canMergeCompleted ? 'disabled' : ''}>${State.isMergingVideos ? '正在合并...' : '合并已完成片段'}</button>`:''}
       </div>
     </div>` : ''}
+    ${mergedListHtml}
     <div class="step-actions">
       <button class="btn btn-ghost" data-action="goHome">返回首页</button>
     </div>`;
@@ -2952,7 +3387,20 @@ function handleAction(action, data) {
     case 'previewTask':
       {
         const previewIdx = findTaskIndexById(data.taskId);
-        showToast('正在预览视频片段 ' + (previewIdx + 1) + '...');
+        const task = State.tasks[previewIdx];
+        if (!task?.resultUrl) {
+          showToast('当前任务还没有可预览的视频', 'error');
+          break;
+        }
+        try {
+          const url = buildTaskVideoUrl(State.currentProject.id, task.id);
+          const previewWindow = window.open(url, '_blank', 'noopener');
+          if (!previewWindow) {
+            showToast('浏览器拦截了预览窗口，请允许弹窗后重试', 'error');
+          }
+        } catch (error) {
+          showToast(error.message || '视频预览失败', 'error');
+        }
       }
       break;
 
@@ -2986,21 +3434,51 @@ function handleAction(action, data) {
           State.segments = State.segments.filter(seg => !selected.has(String(seg.id)));
           syncSegmentStateAfterMutation();
           State.selectedSegmentIds = [];
-          renderCurrentStepContentOnly();
+          render();
           saveCurrentDraft({ silent: true }).catch(e => console.error('批量删除分段后保存失败:', e));
           showToast('已删除选中的分段');
         } else {
+          render();
           bulkMutateTasks(action);
         }
       }
       break;
 
     case 'downloadTask':
-      showToast('视频片段下载中...');
+      {
+        const downloadIdx = findTaskIndexById(data.taskId);
+        const task = State.tasks[downloadIdx];
+        if (!task?.resultUrl) {
+          showToast('当前任务还没有可下载的视频', 'error');
+          break;
+        }
+        try {
+          const url = buildTaskVideoUrl(State.currentProject.id, task.id, { download: true });
+          triggerNativeDownload(url);
+          showToast(`第 ${downloadIdx + 1} 段视频开始下载`, 'success');
+        } catch (error) {
+          showToast(error.message || '视频下载失败', 'error');
+        }
+      }
       break;
 
     case 'downloadAll':
-      showToast('批量下载已开始...');
+      {
+        const completedTasks = State.tasks.filter(task => task.status === 'completed' && task.resultUrl);
+        if (!completedTasks.length) {
+          showToast('还没有可下载的已完成视频', 'error');
+          break;
+        }
+        try {
+          completedTasks.forEach((task, idx) => {
+            const url = buildTaskVideoUrl(State.currentProject.id, task.id, { download: true });
+            setTimeout(() => triggerNativeDownload(url), idx * 500);
+          });
+          showToast('已开始下载已完成视频', 'success');
+        } catch (error) {
+          showToast(error.message || '批量下载失败', 'error');
+        }
+      }
       break;
 
     case 'downloadPreviewImage':
@@ -3010,8 +3488,43 @@ function handleAction(action, data) {
       break;
 
     case 'mergeAll':
-      showToast('正在合并所有片段...');
-      setTimeout(() => showToast('合并完成，已生成完整视频'), 2000);
+      mergeCompletedTaskVideos();
+      break;
+
+    case 'previewMergedVideo':
+      {
+        const item = (State.mergedVideos || []).find(video => String(video.id) === String(data.mergeId));
+        if (!item) {
+          showToast('合并视频不存在', 'error');
+          break;
+        }
+        try {
+          const url = buildMergedVideoUrl(State.currentProject.id, item.id);
+          const previewWindow = window.open(url, '_blank', 'noopener');
+          if (!previewWindow) {
+            showToast('浏览器拦截了预览窗口，请允许弹窗后重试', 'error');
+          }
+        } catch (error) {
+          showToast(error.message || '合并视频预览失败', 'error');
+        }
+      }
+      break;
+
+    case 'downloadMergedVideo':
+      {
+        const item = (State.mergedVideos || []).find(video => String(video.id) === String(data.mergeId));
+        if (!item) {
+          showToast('合并视频不存在', 'error');
+          break;
+        }
+        try {
+          const url = buildMergedVideoUrl(State.currentProject.id, item.id, { download: true });
+          triggerNativeDownload(url, item.fileName || `merged-${item.id}${getVideoExtensionByMimeType(item.mimeType)}`);
+          showToast('合并视频开始下载', 'success');
+        } catch (error) {
+          showToast(error.message || '合并视频下载失败', 'error');
+        }
+      }
       break;
 
     case 'closeModal':
@@ -3253,8 +3766,8 @@ function buildDraftPayload() {
 
   return {
     name: State.currentProject?.name || generatedName,
-    status: State.currentStep >= 4 ? 'processing' : 'draft',
-    current_step: State.currentStep,
+    status: computeProjectStatusFromTasks(State.tasks) === 'draft' ? (State.currentStep >= 4 ? 'processing' : 'draft') : computeProjectStatusFromTasks(State.tasks),
+    current_step: (State.tasks || []).length ? 4 : State.currentStep,
     original_image_url: State.uploadedImageUrl || '',
     original_image_data: State.uploadedImage && String(State.uploadedImage).startsWith('data:image/') ? State.uploadedImage : '',
     uploaded_image_name: State.uploadedImageName || '',
@@ -3396,6 +3909,9 @@ function startNewProject() {
   State.uploadedAudioUrl = '';
   State.selectedSavedAudioId = '';
   State.tasks = [];
+  State.mergedVideos = [];
+  State.isMergingVideos = false;
+  State.mergeProgressText = '';
   render();
 }
 
@@ -3478,6 +3994,20 @@ async function openProject(idx) {
           segmentIndex: Number(t.segment_index || 0)
         }))
       : [];
+    State.mergedVideos = Array.isArray(project.merged_videos)
+      ? project.merged_videos.map(item => ({
+          id: item.id,
+          url: item.url || '',
+          fileName: item.file_name || item.stored_name || '',
+          createdAt: item.created_at || '',
+          segmentsCount: Number(item.segments_count || 0),
+          durationSeconds: Number(item.duration_seconds || 0),
+          size: Number(item.size || 0),
+          mimeType: item.mime_type || 'video/webm'
+        }))
+      : [];
+    State.isMergingVideos = false;
+    State.mergeProgressText = '';
     if (!State.tasks.length && Number(project.current_step || 0) === 4 && State.segments.length) {
       State.tasks = State.segments.map((seg, index) => ({
         id: `${project.id}-restored-${index + 1}`,
@@ -3494,7 +4024,10 @@ async function openProject(idx) {
       }));
     }
 
-    State.currentStep = Number(project.current_step || 0) || (State.scriptText ? 3 : project.scene_type ? 2 : 1);
+    const persistedStep = Number(project.current_step || 0) || (State.scriptText ? 3 : project.scene_type ? 2 : 1);
+    State.currentStep = State.tasks.length || project.status === 'processing' || project.status === 'completed' || project.status === 'failed'
+      ? 4
+      : persistedStep;
 
     render();
     if (State.currentStep === 4) {
