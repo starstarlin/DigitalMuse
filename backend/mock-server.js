@@ -3,6 +3,7 @@ const cors = require('cors');
 const jwt = require('jsonwebtoken');
 const path = require('path');
 const fs = require('fs');
+const childProcess = require('child_process');
 const multer = require('./server/node_modules/multer');
 const axios = require('./server/node_modules/axios');
 const { generateImage, generateImages, parseAkSk } = require('./server/src/services/jimengVisual');
@@ -53,6 +54,14 @@ const DEFAULT_RUNNINGHUB_PARAMS = {
   frame_buffer_seconds: 0,
   default_audio_options: []
 };
+const DEFAULT_POINTS_CONFIG = {
+  image_generation_cost: 10,
+  text_analysis_cost: 10,
+  video_generation_unit_chars: 8,
+  video_generation_unit_cost: 10,
+  discount_enabled: false,
+  discount_rate: 1
+};
 
 // Middleware
 app.use(cors());
@@ -62,6 +71,9 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 const UPLOADS_DIR = path.join(__dirname, '..', 'uploads');
 const MERGED_UPLOADS_DIR = path.join(UPLOADS_DIR, 'merged');
 const AUDIO_LIBRARY_FILE_PATH = path.join(__dirname, '../config/audio-library.json');
+const USERS_FILE_PATH = path.join(__dirname, '../config/users.json');
+const POINTS_CONFIG_FILE_PATH = path.join(__dirname, '../config/points-config.json');
+const POINTS_LEDGER_FILE_PATH = path.join(__dirname, '../config/points-ledger.json');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(MERGED_UPLOADS_DIR, { recursive: true });
 app.use('/uploads', express.static(UPLOADS_DIR));
@@ -75,6 +87,17 @@ const audioUpload = multer({
     }
   }),
   limits: { fileSize: 50 * 1024 * 1024 }
+});
+
+const imageUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, UPLOADS_DIR),
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase() || '.png';
+      cb(null, `image-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+    }
+  }),
+  limits: { fileSize: 20 * 1024 * 1024 }
 });
 
 const mergedVideoUpload = multer({
@@ -180,6 +203,55 @@ function saveConfigsToFile(configs) {
   }
 }
 
+function maskSecret(value, { showStart = 4, showEnd = 2 } = {}) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (raw.length <= showStart + showEnd) return '*'.repeat(Math.max(raw.length, 4));
+  return `${raw.slice(0, showStart)}${'*'.repeat(Math.max(4, raw.length - showStart - showEnd))}${raw.slice(-showEnd)}`;
+}
+
+function maskApiKeyForDisplay(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (raw.includes(':')) {
+    const [accessKeyId, ...rest] = raw.split(':');
+    return `${maskSecret(accessKeyId, { showStart: 4, showEnd: 2 })}:${maskSecret(rest.join(':'), { showStart: 0, showEnd: 2 })}`;
+  }
+  return maskSecret(raw, { showStart: 4, showEnd: 4 });
+}
+
+function buildConfigPublicView(config) {
+  const rawKey = String(config?.api_key_encrypted || '').trim();
+  return {
+    ...config,
+    api_key_encrypted: '',
+    has_api_key: !!rawKey,
+    api_key_mode: rawKey.includes(':') ? 'aksk' : (rawKey ? 'token' : 'none'),
+    api_key_masked: maskApiKeyForDisplay(rawKey)
+  };
+}
+
+function getConfigByType(configType) {
+  return mockApiConfigs.find(config => config.config_type === configType) || {};
+}
+
+function resolveAdminConfigInput(configType, payload = {}) {
+  const saved = getConfigByType(configType);
+  const rawApiKey = typeof payload.api_key === 'string' ? payload.api_key.trim() : payload.api_key;
+  const rawWorkflowId = typeof payload.workflow_id === 'string' ? payload.workflow_id.trim() : payload.workflow_id;
+
+  return {
+    provider: payload.provider || saved.provider || '',
+    api_url: payload.api_url || saved.api_url || '',
+    api_key: rawApiKey ? rawApiKey : String(saved.api_key_encrypted || '').trim(),
+    workflow_id: rawWorkflowId ? rawWorkflowId : String(saved.workflow_id || '').trim(),
+    params: {
+      ...(saved.params || {}),
+      ...(payload.params || {})
+    }
+  };
+}
+
 function readProjectsFromFile() {
   try {
     if (!fs.existsSync(PROJECTS_FILE_PATH)) return [];
@@ -216,6 +288,277 @@ function saveAudioLibraryToFile(audios) {
   } catch (error) {
     console.error('Error writing audio library file:', error);
   }
+}
+
+function getDefaultUsers() {
+  return [
+    {
+      id: 1,
+      email: 'test@example.com',
+      password: 'test123456',
+      nickname: '测试用户',
+      role: 'user',
+      status: 'active',
+      points: 1000,
+      created_at: new Date('2026-04-10T00:00:00Z').toISOString(),
+      updated_at: new Date().toISOString()
+    },
+    {
+      id: 2,
+      email: 'admin@example.com',
+      password: 'admin123456',
+      nickname: '管理员',
+      role: 'admin',
+      status: 'active',
+      points: 1000,
+      created_at: new Date('2026-04-01T00:00:00Z').toISOString(),
+      updated_at: new Date().toISOString()
+    },
+    {
+      id: 3,
+      email: 'superuser@example.com',
+      password: 'super123456',
+      nickname: '超级用户',
+      role: 'superuser',
+      status: 'active',
+      points: 100000,
+      created_at: new Date('2026-04-01T00:00:00Z').toISOString(),
+      updated_at: new Date().toISOString()
+    }
+  ];
+}
+
+function readUsersFromFile() {
+  try {
+    if (!fs.existsSync(USERS_FILE_PATH)) {
+      const defaults = getDefaultUsers();
+      saveUsersToFile(defaults);
+      return defaults;
+    }
+    const parsed = JSON.parse(fs.readFileSync(USERS_FILE_PATH, 'utf8'));
+    const users = Array.isArray(parsed.users) ? parsed.users : [];
+    if (!users.length) {
+      const defaults = getDefaultUsers();
+      saveUsersToFile(defaults);
+      return defaults;
+    }
+    return users.map(user => ({
+      points: 0,
+      created_at: user.created_at || new Date().toISOString(),
+      updated_at: user.updated_at || new Date().toISOString(),
+      ...user
+    }));
+  } catch (error) {
+    console.error('Error reading users file:', error);
+    return getDefaultUsers();
+  }
+}
+
+function saveUsersToFile(users) {
+  try {
+    fs.writeFileSync(USERS_FILE_PATH, JSON.stringify({ users }, null, 2), 'utf8');
+  } catch (error) {
+    console.error('Error writing users file:', error);
+  }
+}
+
+function readPointsConfigFromFile() {
+  try {
+    if (!fs.existsSync(POINTS_CONFIG_FILE_PATH)) {
+      savePointsConfigToFile(DEFAULT_POINTS_CONFIG);
+      return { ...DEFAULT_POINTS_CONFIG };
+    }
+    const parsed = JSON.parse(fs.readFileSync(POINTS_CONFIG_FILE_PATH, 'utf8'));
+    return {
+      ...DEFAULT_POINTS_CONFIG,
+      ...(parsed || {})
+    };
+  } catch (error) {
+    console.error('Error reading points config file:', error);
+    return { ...DEFAULT_POINTS_CONFIG };
+  }
+}
+
+function savePointsConfigToFile(config) {
+  try {
+    fs.writeFileSync(POINTS_CONFIG_FILE_PATH, JSON.stringify(config, null, 2), 'utf8');
+  } catch (error) {
+    console.error('Error writing points config file:', error);
+  }
+}
+
+function readPointsLedgerFromFile() {
+  try {
+    if (!fs.existsSync(POINTS_LEDGER_FILE_PATH)) {
+      savePointsLedgerToFile([]);
+      return [];
+    }
+    const parsed = JSON.parse(fs.readFileSync(POINTS_LEDGER_FILE_PATH, 'utf8'));
+    return Array.isArray(parsed.records) ? parsed.records : [];
+  } catch (error) {
+    console.error('Error reading points ledger file:', error);
+    return [];
+  }
+}
+
+function savePointsLedgerToFile(records) {
+  try {
+    fs.writeFileSync(POINTS_LEDGER_FILE_PATH, JSON.stringify({ records }, null, 2), 'utf8');
+  } catch (error) {
+    console.error('Error writing points ledger file:', error);
+  }
+}
+
+function normalizeDiscountRate(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 1;
+  return Math.min(1, Math.max(0.01, n));
+}
+
+function getPointsConfig() {
+  return {
+    ...DEFAULT_POINTS_CONFIG,
+    ...mockPointsConfig,
+    discount_rate: normalizeDiscountRate(mockPointsConfig?.discount_rate ?? 1)
+  };
+}
+
+function isDiscountActive(config = getPointsConfig()) {
+  return !!config.discount_enabled && normalizeDiscountRate(config.discount_rate) < 1;
+}
+
+function getDiscountedCost(baseCost, config = getPointsConfig()) {
+  const normalizedBase = Math.max(0, Math.ceil(Number(baseCost || 0)));
+  if (!isDiscountActive(config)) return normalizedBase;
+  return Math.max(1, Math.round(normalizedBase * normalizeDiscountRate(config.discount_rate)));
+}
+
+function computeVideoGenerationCostByChars(charCount, config = getPointsConfig()) {
+  const chars = Math.max(0, Math.ceil(Number(charCount || 0)));
+  const unitChars = Math.max(1, Math.ceil(Number(config.video_generation_unit_chars || DEFAULT_POINTS_CONFIG.video_generation_unit_chars)));
+  const units = Math.max(1, Math.ceil(chars / unitChars));
+  const baseCost = units * Math.max(1, Math.ceil(Number(config.video_generation_unit_cost || DEFAULT_POINTS_CONFIG.video_generation_unit_cost)));
+  return {
+    chars,
+    units,
+    baseCost,
+    finalCost: getDiscountedCost(baseCost, config)
+  };
+}
+
+function buildPointsPricingSummary(config = getPointsConfig()) {
+  const imageBase = Math.max(0, Math.ceil(Number(config.image_generation_cost || DEFAULT_POINTS_CONFIG.image_generation_cost)));
+  const textBase = Math.max(0, Math.ceil(Number(config.text_analysis_cost || DEFAULT_POINTS_CONFIG.text_analysis_cost)));
+  const videoUnitBase = Math.max(0, Math.ceil(Number(config.video_generation_unit_cost || DEFAULT_POINTS_CONFIG.video_generation_unit_cost)));
+  return {
+    image_generation_cost: {
+      base: imageBase,
+      final: getDiscountedCost(imageBase, config)
+    },
+    text_analysis_cost: {
+      base: textBase,
+      final: getDiscountedCost(textBase, config)
+    },
+    video_generation: {
+      unit_chars: Math.max(1, Math.ceil(Number(config.video_generation_unit_chars || DEFAULT_POINTS_CONFIG.video_generation_unit_chars))),
+      unit_cost_base: videoUnitBase,
+      unit_cost_final: getDiscountedCost(videoUnitBase, config)
+    },
+    discount_enabled: !!config.discount_enabled,
+    discount_rate: normalizeDiscountRate(config.discount_rate)
+  };
+}
+
+function countChargeableChars(text) {
+  return String(text || '').replace(/\s+/g, '').length;
+}
+
+function requireRole(roles) {
+  const allow = Array.isArray(roles) ? roles : [roles];
+  return (req, res, next) => {
+    if (!req.user || !allow.includes(req.user.role)) {
+      return res.status(403).json({ success: false, message: '无权限访问该功能' });
+    }
+    next();
+  };
+}
+
+function getUserById(userId) {
+  return mockUsers.find(user => Number(user.id) === Number(userId)) || null;
+}
+
+function updateUserPoints(userId, delta) {
+  const user = getUserById(userId);
+  if (!user) return null;
+  user.points = Math.max(0, Number(user.points || 0) + Number(delta || 0));
+  user.updated_at = new Date().toISOString();
+  saveUsersToFile(mockUsers);
+  return user;
+}
+
+function addPointsLedgerEntry({
+  userId,
+  amount,
+  balanceAfter,
+  type,
+  action,
+  title,
+  description,
+  projectId,
+  taskId,
+  operatorId,
+  metadata
+}) {
+  const normalizedAmount = Math.round(Number(amount || 0));
+  const record = {
+    id: `points-${Date.now()}-${Math.round(Math.random() * 1e9)}`,
+    user_id: Number(userId),
+    amount: normalizedAmount,
+    balance_after: Number(balanceAfter || 0),
+    type: type || (normalizedAmount >= 0 ? 'credit' : 'debit'),
+    action: action || 'points_change',
+    title: title || (normalizedAmount >= 0 ? '积分增加' : '积分消耗'),
+    description: description || '',
+    project_id: projectId || null,
+    task_id: taskId || null,
+    operator_id: operatorId || null,
+    metadata: metadata || {},
+    created_at: new Date().toISOString()
+  };
+  mockPointsLedger.unshift(record);
+  mockPointsLedger = mockPointsLedger.slice(0, 1000);
+  savePointsLedgerToFile(mockPointsLedger);
+  return record;
+}
+
+function deductUserPoints(userId, points, ledgerInfo = {}) {
+  const amount = -Math.max(0, Math.ceil(Number(points || 0)));
+  const updatedUser = updateUserPoints(userId, amount);
+  if (updatedUser && amount !== 0) {
+    addPointsLedgerEntry({
+      userId,
+      amount,
+      balanceAfter: Number(updatedUser.points || 0),
+      type: 'debit',
+      ...ledgerInfo
+    });
+  }
+  return updatedUser;
+}
+
+function ensureEnoughPoints(userId, requiredPoints) {
+  const user = getUserById(userId);
+  if (!user) {
+    return { ok: false, message: '用户不存在' };
+  }
+  const needed = Math.max(0, Math.ceil(Number(requiredPoints || 0)));
+  if (Number(user.points || 0) < needed) {
+    return {
+      ok: false,
+      message: `积分不足，当前剩余 ${Number(user.points || 0)} 积分，需要 ${needed} 积分`
+    };
+  }
+  return { ok: true, user, needed };
 }
 
 function getProjectMergedVideos(project) {
@@ -427,11 +770,121 @@ function isLocalUrl(url) {
   return /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])/i.test(String(url || ''));
 }
 
+function isPathInside(baseDir, targetPath) {
+  const relative = path.relative(baseDir, targetPath);
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
 function toRawBase64Image(dataUrl) {
   const raw = String(dataUrl || '').trim();
   if (!raw) return '';
   const match = raw.match(/^data:image\/[a-z0-9.+-]+;base64,(.+)$/i);
   return match ? match[1] : raw;
+}
+
+function getLocalUploadPath(uploadUrl) {
+  const raw = String(uploadUrl || '').trim();
+  if (!raw.startsWith('/uploads/')) return null;
+  const localPath = path.join(UPLOADS_DIR, raw.replace(/^\/uploads\/?/, ''));
+  if (!isPathInside(UPLOADS_DIR, localPath) || !fs.existsSync(localPath)) return null;
+  return localPath;
+}
+
+function readImageDimensionsBySips(localPath) {
+  try {
+    const output = childProcess.execFileSync('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', localPath], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    const width = Number(output.match(/pixelWidth:\s*(\d+)/)?.[1] || 0);
+    const height = Number(output.match(/pixelHeight:\s*(\d+)/)?.[1] || 0);
+    return { width, height };
+  } catch (error) {
+    return { width: 0, height: 0 };
+  }
+}
+
+function optimizeLocalImageForVisual(localPath) {
+  const maxDimension = Math.max(512, Number(process.env.VISUAL_MAX_INPUT_DIMENSION || 1536));
+  const maxBytes = Math.max(512 * 1024, Number(process.env.VISUAL_MAX_INPUT_BYTES || 3 * 1024 * 1024));
+  const stat = fs.statSync(localPath);
+  const dimensions = readImageDimensionsBySips(localPath);
+  const ext = path.extname(localPath).toLowerCase();
+  const shouldOptimize =
+    stat.size > maxBytes ||
+    dimensions.width > maxDimension ||
+    dimensions.height > maxDimension ||
+    (ext === '.png' && stat.size > 1024 * 1024);
+
+  if (!shouldOptimize) return localPath;
+
+  const outputPath = path.join(
+    UPLOADS_DIR,
+    `visual-input-${Date.now()}-${Math.round(Math.random() * 1e9)}.jpg`
+  );
+
+  try {
+    childProcess.execFileSync(
+      'sips',
+      ['-s', 'format', 'jpeg', '-s', 'formatOptions', '88', '-Z', String(maxDimension), localPath, '--out', outputPath],
+      { stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+
+    if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
+      console.log('Optimized Visual input image:', {
+        original_file: path.basename(localPath),
+        original_bytes: stat.size,
+        original_dimensions: dimensions,
+        optimized_file: path.basename(outputPath),
+        optimized_bytes: fs.statSync(outputPath).size,
+        max_dimension: maxDimension
+      });
+      return outputPath;
+    }
+  } catch (error) {
+    console.warn('Visual input image optimization failed, using original image:', error.message);
+  }
+
+  return localPath;
+}
+
+function readLocalUploadAsBase64(uploadUrl) {
+  const localPath = getLocalUploadPath(uploadUrl);
+  if (!localPath) return '';
+  const visualInputPath = optimizeLocalImageForVisual(localPath);
+  return fs.readFileSync(visualInputPath).toString('base64');
+}
+
+function readDataImageAsVisualBase64(dataUrl) {
+  const raw = String(dataUrl || '').trim();
+  if (!raw) return '';
+
+  const mimeMatch = raw.match(/^data:(image\/[a-z0-9.+-]+);base64,/i);
+  const base64 = toRawBase64Image(raw);
+  if (!mimeMatch || !base64) return base64;
+
+  let sourcePath = '';
+  try {
+    const ext = extensionFromMime(mimeMatch[1], 'png');
+    sourcePath = path.join(
+      UPLOADS_DIR,
+      `visual-source-${Date.now()}-${Math.round(Math.random() * 1e9)}.${ext}`
+    );
+    fs.writeFileSync(sourcePath, Buffer.from(base64, 'base64'));
+    const visualInputPath = optimizeLocalImageForVisual(sourcePath);
+    return fs.readFileSync(visualInputPath).toString('base64');
+  } catch (error) {
+    console.warn('Visual data image optimization failed, using raw data image:', error.message);
+    return base64;
+  } finally {
+    if (sourcePath && fs.existsSync(sourcePath)) {
+      try {
+        fs.unlinkSync(sourcePath);
+      } catch (error) {
+        // ignore cleanup failure
+      }
+    }
+  }
 }
 
 function makeAbsoluteImageUrl(req, imageUrl) {
@@ -501,7 +954,7 @@ async function callArkImageGeneration({ apiUrl, apiKey, model, prompt, originalI
 async function callVisualImageGeneration({ req, imageConfig, apiKey, prompt, originalImageUrl, originalImageData }) {
   const reqKey = normalizeReqKey(imageConfig.provider, imageConfig.params?.req_key || imageConfig.params?.model || imageConfig.params?.jinengai_model);
   const publicImageUrl = makeAbsoluteImageUrl(req, originalImageUrl);
-  const rawBase64Image = toRawBase64Image(originalImageData);
+  const rawBase64Image = readLocalUploadAsBase64(originalImageUrl) || readDataImageAsVisualBase64(originalImageData);
 
   if (!rawBase64Image && (!publicImageUrl || isLocalUrl(publicImageUrl))) {
     throw new Error('真实即梦 AK/SK 图生图需要公网可访问的原图 URL。当前图片地址仍是本机 localhost。请配置 PUBLIC_IMAGE_BASE_URL（例如对象存储或内网穿透 HTTPS 地址）后重试。');
@@ -573,6 +1026,15 @@ function extensionFromMime(mimeType, fallback = 'bin') {
   if (/wav/i.test(mimeType)) return 'wav';
   if (/mp4/i.test(mimeType)) return 'mp4';
   return fallback;
+}
+
+function sanitizeDownloadFilename(filename, fallback = 'digitalmuse-video.mp4') {
+  const cleaned = String(filename || '')
+    .replace(/[\\/:*?"<>|#%&{}$!`'@+=]/g, '')
+    .replace(/\s+/g, '')
+    .trim();
+  const value = cleaned || fallback;
+  return value.toLowerCase().endsWith('.mp4') ? value : `${value}.mp4`;
 }
 
 function stringifyUpstreamData(data) {
@@ -1223,30 +1685,13 @@ async function callConfiguredTextApiForSegments(scriptText, actionText = '') {
   throw lastParseError || new Error('DeepSeek 未返回有效分段');
 }
 
-// Mock database
-const mockUsers = [
-  {
-    id: 1,
-    email: 'test@example.com',
-    password: 'test123456', // In a real app, this would be hashed
-    nickname: '测试用户',
-    role: 'user',
-    status: 'active'
-  },
-  {
-    id: 2,
-    email: 'admin@example.com',
-    password: 'admin123456', // In a real app, this would be hashed
-    nickname: '管理员',
-    role: 'admin',
-    status: 'active'
-  }
-];
-
 // Load initial configs from file
+let mockUsers = readUsersFromFile();
 let mockApiConfigs = readConfigsFromFile();
 let mockProjects = readProjectsFromFile();
 let mockAudioLibrary = readAudioLibraryFromFile();
+let mockPointsConfig = readPointsConfigFromFile();
+let mockPointsLedger = readPointsLedgerFromFile();
 const runningHubTasksByProject = new Map();
 
 // Authentication endpoints
@@ -1277,7 +1722,8 @@ app.post('/api/auth/login', (req, res) => {
           email: user.email,
           nickname: user.nickname,
           role: user.role,
-          status: user.status
+          status: user.status,
+          points: Number(user.points || 0)
         }
       },
       message: '登录成功'
@@ -1309,10 +1755,25 @@ app.post('/api/auth/register', (req, res) => {
     password, // In a real app, this would be hashed
     nickname,
     role: 'user',
-    status: 'active'
+    status: 'active',
+    points: 1000,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
   };
 
   mockUsers.push(newUser);
+  saveUsersToFile(mockUsers);
+  if (Number(newUser.points || 0) > 0) {
+    addPointsLedgerEntry({
+      userId: newUser.id,
+      amount: Number(newUser.points || 0),
+      balanceAfter: Number(newUser.points || 0),
+      type: 'credit',
+      action: 'register_initial_points',
+      title: '注册送积分',
+      description: '账号注册后获得初始积分'
+    });
+  }
 
   // Generate JWT token
   const token = jwt.sign(
@@ -1334,10 +1795,213 @@ app.post('/api/auth/register', (req, res) => {
         email: newUser.email,
         nickname: newUser.nickname,
         role: newUser.role,
-        status: newUser.status
+        status: newUser.status,
+        points: Number(newUser.points || 0)
       }
     },
     message: '注册成功'
+  });
+});
+
+app.get('/api/account/summary', authenticateToken, (req, res) => {
+  const user = getUserById(req.user.id);
+  if (!user) {
+    return res.status(404).json({ success: false, message: '用户不存在' });
+  }
+  res.json({
+    success: true,
+    data: {
+      user: {
+        id: user.id,
+        email: user.email,
+        nickname: user.nickname,
+        role: user.role,
+        status: user.status,
+        points: Number(user.points || 0)
+      },
+      pricing: buildPointsPricingSummary()
+    }
+  });
+});
+
+app.get('/api/account/points-ledger', authenticateToken, (req, res) => {
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit || 50)));
+  const records = mockPointsLedger
+    .filter(item => Number(item.user_id) === Number(req.user.id))
+    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+    .slice(0, limit);
+
+  res.json({
+    success: true,
+    data: {
+      records,
+      total: mockPointsLedger.filter(item => Number(item.user_id) === Number(req.user.id)).length
+    }
+  });
+});
+
+app.get('/api/admin/users', authenticateToken, requireRole(['admin', 'superuser']), (req, res) => {
+  const users = mockUsers
+    .map(user => ({
+      id: user.id,
+      email: user.email,
+      nickname: user.nickname,
+      role: user.role,
+      status: user.status,
+      points: Number(user.points || 0),
+      created_at: user.created_at || '',
+      projects: mockProjects.filter(project => Number(project.user_id) === Number(user.id)).length,
+      tasks: mockProjects
+        .filter(project => Number(project.user_id) === Number(user.id))
+        .reduce((sum, project) => sum + (Array.isArray(project.tasks) ? project.tasks.length : 0), 0)
+    }))
+    .sort((a, b) => Number(a.id) - Number(b.id));
+
+  res.json({ success: true, data: users });
+});
+
+app.post('/api/admin/users', authenticateToken, requireRole('superuser'), (req, res) => {
+  const { email, password, nickname, role, points } = req.body || {};
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!normalizedEmail || !password || !nickname) {
+    return res.status(400).json({ success: false, message: '请填写完整的账号信息' });
+  }
+  if (!['admin', 'user'].includes(String(role || 'user'))) {
+    return res.status(400).json({ success: false, message: '角色只能是管理员或普通会员' });
+  }
+  if (mockUsers.some(user => user.email === normalizedEmail)) {
+    return res.status(400).json({ success: false, message: '该邮箱已存在' });
+  }
+
+  const newUser = {
+    id: Math.max(0, ...mockUsers.map(user => Number(user.id) || 0)) + 1,
+    email: normalizedEmail,
+    password: String(password),
+    nickname: String(nickname),
+    role: String(role || 'user'),
+    status: 'active',
+    points: Math.max(0, Math.round(Number(points || 0))),
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+  mockUsers.push(newUser);
+  saveUsersToFile(mockUsers);
+  if (Number(newUser.points || 0) > 0) {
+    addPointsLedgerEntry({
+      userId: newUser.id,
+      amount: Number(newUser.points || 0),
+      balanceAfter: Number(newUser.points || 0),
+      type: 'credit',
+      action: 'admin_create_user_points',
+      title: '后台分配积分',
+      description: '创建账号时由超级用户分配',
+      operatorId: req.user.id
+    });
+  }
+
+  res.status(201).json({
+    success: true,
+    data: {
+      id: newUser.id,
+      email: newUser.email,
+      nickname: newUser.nickname,
+      role: newUser.role,
+      status: newUser.status,
+      points: Number(newUser.points || 0),
+      created_at: newUser.created_at,
+      projects: 0,
+      tasks: 0
+    },
+    message: '账号创建成功'
+  });
+});
+
+app.put('/api/admin/users/:id', authenticateToken, requireRole('superuser'), (req, res) => {
+  const targetId = Number(req.params.id);
+  const user = getUserById(targetId);
+  if (!user) {
+    return res.status(404).json({ success: false, message: '用户不存在' });
+  }
+  const { nickname, role, status, points } = req.body || {};
+  if (role !== undefined && !['user', 'admin', 'superuser'].includes(String(role))) {
+    return res.status(400).json({ success: false, message: '无效的角色类型' });
+  }
+  if (status !== undefined && !['active', 'disabled'].includes(String(status))) {
+    return res.status(400).json({ success: false, message: '无效的账号状态' });
+  }
+  if (nickname !== undefined) user.nickname = String(nickname).trim() || user.nickname;
+  if (role !== undefined) user.role = String(role);
+  if (status !== undefined) user.status = String(status);
+  if (points !== undefined) {
+    const beforePoints = Number(user.points || 0);
+    const nextPoints = Math.max(0, Math.round(Number(points || 0)));
+    user.points = nextPoints;
+    const diff = nextPoints - beforePoints;
+    if (diff !== 0) {
+      addPointsLedgerEntry({
+        userId: user.id,
+        amount: diff,
+        balanceAfter: nextPoints,
+        type: diff > 0 ? 'credit' : 'debit',
+        action: 'admin_adjust_points',
+        title: diff > 0 ? '后台增加积分' : '后台扣减积分',
+        description: '超级用户在后台调整账号积分',
+        operatorId: req.user.id
+      });
+    }
+  }
+  user.updated_at = new Date().toISOString();
+  saveUsersToFile(mockUsers);
+
+  res.json({
+    success: true,
+    data: {
+      id: user.id,
+      email: user.email,
+      nickname: user.nickname,
+      role: user.role,
+      status: user.status,
+      points: Number(user.points || 0),
+      created_at: user.created_at,
+      projects: mockProjects.filter(project => Number(project.user_id) === Number(user.id)).length,
+      tasks: mockProjects
+        .filter(project => Number(project.user_id) === Number(user.id))
+        .reduce((sum, project) => sum + (Array.isArray(project.tasks) ? project.tasks.length : 0), 0)
+    },
+    message: '用户信息已更新'
+  });
+});
+
+app.get('/api/admin/points-config', authenticateToken, requireRole(['admin', 'superuser']), (req, res) => {
+  const config = getPointsConfig();
+  res.json({
+    success: true,
+    data: {
+      config,
+      pricing: buildPointsPricingSummary(config)
+    }
+  });
+});
+
+app.put('/api/admin/points-config', authenticateToken, requireRole('superuser'), (req, res) => {
+  const body = req.body || {};
+  mockPointsConfig = {
+    ...getPointsConfig(),
+    image_generation_cost: Math.max(0, Math.round(Number(body.image_generation_cost ?? DEFAULT_POINTS_CONFIG.image_generation_cost))),
+    text_analysis_cost: Math.max(0, Math.round(Number(body.text_analysis_cost ?? DEFAULT_POINTS_CONFIG.text_analysis_cost))),
+    video_generation_unit_chars: Math.max(1, Math.round(Number(body.video_generation_unit_chars ?? DEFAULT_POINTS_CONFIG.video_generation_unit_chars))),
+    video_generation_unit_cost: Math.max(0, Math.round(Number(body.video_generation_unit_cost ?? DEFAULT_POINTS_CONFIG.video_generation_unit_cost))),
+    discount_enabled: !!body.discount_enabled,
+    discount_rate: normalizeDiscountRate(body.discount_rate ?? 1)
+  };
+  savePointsConfigToFile(mockPointsConfig);
+  res.json({
+    success: true,
+    data: {
+      config: getPointsConfig(),
+      pricing: buildPointsPricingSummary(getPointsConfig())
+    },
+    message: '积分配置更新成功'
   });
 });
 
@@ -1530,14 +2194,18 @@ app.delete('/api/projects/:id', authenticateToken, (req, res) => {
 });
 
 // Upload endpoints
-app.post('/api/upload/image', authenticateToken, (req, res) => {
-  // Mock image upload
+app.post('/api/upload/image', authenticateToken, imageUpload.single('image'), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, message: '请选择图片文件' });
+  }
+
   res.json({
     success: true,
     data: {
-      url: '/uploads/mock-image.jpg',
-      filename: 'mock-image.jpg',
-      size: '1024x768'
+      url: `/uploads/${req.file.filename}`,
+      filename: req.file.originalname || req.file.filename,
+      stored_filename: req.file.filename,
+      size: req.file.size
     }
   });
 });
@@ -1607,7 +2275,22 @@ app.post('/api/segments/:projectId/segments', authenticateToken, async (req, res
   }
 
   try {
+    const pointsConfig = getPointsConfig();
+    const textCost = getDiscountedCost(pointsConfig.text_analysis_cost, pointsConfig);
+    const pointsCheck = ensureEnoughPoints(req.user.id, textCost);
+    if (!pointsCheck.ok) {
+      return res.status(400).json({ success: false, message: pointsCheck.message, code: 'INSUFFICIENT_POINTS' });
+    }
     const segments = await callConfiguredTextApiForSegments(String(script_text).trim(), action_text || '');
+    const updatedUser = deductUserPoints(req.user.id, textCost, {
+      action: 'text_analysis',
+      title: 'AI校验并分段',
+      description: `文本分析消耗 ${textCost} 积分`,
+      projectId: req.params.projectId,
+      metadata: {
+        script_chars: countChargeableChars(script_text)
+      }
+    });
     const projectIndex = mockProjects.findIndex(project => String(project.id) === String(req.params.projectId) && Number(project.user_id) === Number(req.user.id));
     if (projectIndex >= 0) {
       applyProjectFields(mockProjects[projectIndex], {
@@ -1623,7 +2306,11 @@ app.post('/api/segments/:projectId/segments', authenticateToken, async (req, res
     res.status(201).json({
       success: true,
       data: segments,
-      message: 'DeepSeek 文本校验分段完成'
+      message: 'DeepSeek 文本校验分段完成',
+      points: {
+        deducted: textCost,
+        remaining: Number(updatedUser?.points || 0)
+      }
     });
   } catch (error) {
     const upstreamStatus = error.response?.status;
@@ -1671,7 +2358,21 @@ app.post('/api/scenes/:projectId/scene', authenticateToken, async (req, res) => 
     });
   }
 
+  if (String(original_image_url || '').trim() === '/uploads/mock-image.jpg' && !String(original_image_data || '').trim()) {
+    return res.status(400).json({
+      success: false,
+      message: '这个草稿里的原图仍是旧版占位图片，已经不能用于真实场景生成。请重新上传原图后再试。'
+    });
+  }
+
   try {
+    const pointsConfig = getPointsConfig();
+    const imageCost = getDiscountedCost(pointsConfig.image_generation_cost, pointsConfig);
+    const pointsCheck = ensureEnoughPoints(req.user.id, imageCost);
+    if (!pointsCheck.ok) {
+      return res.status(400).json({ success: false, message: pointsCheck.message, code: 'INSUFFICIENT_POINTS' });
+    }
+
     const imageConfig = buildImageConfig(api_config);
     const apiKey = normalizeApiKey(imageConfig.api_key_encrypted || '');
     const apiUrl = imageConfig.api_url || 'https://ark.cn-beijing.volces.com/api/v3/images/generations';
@@ -1728,6 +2429,17 @@ app.post('/api/scenes/:projectId/scene', authenticateToken, async (req, res) => 
       saveProjectsToFile(mockProjects);
     }
 
+    const updatedUser = deductUserPoints(req.user.id, imageCost, {
+      action: 'image_generation',
+      title: '图片生成',
+      description: `生成场景消耗 ${imageCost} 积分`,
+      projectId: req.params.projectId,
+      metadata: {
+        scene_type,
+        scene_description: scene_description || ''
+      }
+    });
+
     return res.json({
       success: true,
       data: {
@@ -1737,18 +2449,27 @@ app.post('/api/scenes/:projectId/scene', authenticateToken, async (req, res) => 
         processed_image_url: processedImageUrl,
         processed_image_urls: processedImageUrlList,
         degraded: false,
-        mock: false
+        mock: false,
+        points: {
+          deducted: imageCost,
+          remaining: Number(updatedUser?.points || 0)
+        }
       },
       message: '场景真实生成完成'
     });
   } catch (error) {
     const upstreamStatus = error.response?.status;
     const upstreamMessage = error.response?.data?.message || error.response?.data?.error || error.message;
+    const friendlyMessage = /width or height too small|image decode error|image format unsupported/i.test(String(upstreamMessage || ''))
+      ? '原图不符合即梦图生图要求：图片尺寸过小、格式异常，或图片内容无法被上游正常解码。请上传至少 512x512 的清晰 JPG/PNG 人物照片后重试。'
+      : /Error when parsing request/i.test(String(upstreamMessage || ''))
+        ? '即梦上游无法解析本次请求。常见原因是原图过大、图片编码异常或上游暂时不接受当前格式；系统会自动压缩本地大图后重试，请刷新后重新生成。'
+        : upstreamMessage;
     console.error('真实场景生成失败:', upstreamMessage);
 
     return res.status(502).json({
       success: false,
-      message: `真实场景生成失败${upstreamStatus ? `（上游HTTP ${upstreamStatus}）` : ''}: ${upstreamMessage}`
+      message: `真实场景生成失败${upstreamStatus ? `（上游HTTP ${upstreamStatus}）` : ''}: ${friendlyMessage}`
     });
   }
 });
@@ -1788,6 +2509,14 @@ app.post('/api/tasks/:projectId/tasks', authenticateToken, async (req, res) => {
 
   if (voice_type === 'upload' && !reference_audio) {
     return res.status(400).json({ success: false, message: '缺少参考音频，请先上传音频文件' });
+  }
+
+  const totalChars = segments.reduce((sum, segment) => sum + countChargeableChars(segment.revised_text || segment.text || ''), 0);
+  const pointsConfig = getPointsConfig();
+  const videoCost = computeVideoGenerationCostByChars(totalChars, pointsConfig);
+  const pointsCheck = ensureEnoughPoints(req.user.id, videoCost.finalCost);
+  if (!pointsCheck.ok) {
+    return res.status(400).json({ success: false, message: pointsCheck.message, code: 'INSUFFICIENT_POINTS' });
   }
 
   try {
@@ -1864,10 +2593,29 @@ app.post('/api/tasks/:projectId/tasks', authenticateToken, async (req, res) => {
       segments,
       action_text: action_text || ''
     });
+    const updatedUser = deductUserPoints(req.user.id, videoCost.finalCost, {
+      action: 'video_generation',
+      title: '视频生成',
+      description: `按 ${videoCost.chars} 字计费，消耗 ${videoCost.finalCost} 积分`,
+      projectId,
+      metadata: {
+        chars: videoCost.chars,
+        units: videoCost.units,
+        segment_count: segments.length
+      }
+    });
 
     res.status(201).json({
       success: true,
-      data: createdTasks.map(publicDigitalHumanTask),
+      data: {
+        tasks: createdTasks.map(publicDigitalHumanTask),
+        points: {
+          deducted: videoCost.finalCost,
+          remaining: Number(updatedUser?.points || 0),
+          chars: videoCost.chars,
+          units: videoCost.units
+        }
+      },
       message: `已提交第 ${startedCount || 1} 段，剩余 ${Math.max(0, createdTasks.length - startedCount)} 段已进入队列`
     });
   } catch (error) {
@@ -1954,13 +2702,15 @@ app.get('/api/tasks/:projectId/tasks/:taskId/video', authenticateToken, async (r
         'User-Agent': 'Mozilla/5.0'
       }
     });
-    const fileName = path.basename(new URL(sourceUrl).pathname) || `digitalmuse-task-${task.segment_index || 0 + 1}.mp4`;
+    const requestedFileName = sanitizeDownloadFilename(req.query.filename || '');
+    const upstreamFileName = path.basename(new URL(sourceUrl).pathname) || `digitalmuse-task-${(Number(task.segment_index || 0) + 1)}.mp4`;
+    const fileName = req.query.filename ? requestedFileName : upstreamFileName;
     const contentType = upstream.headers['content-type'] || 'video/mp4';
     res.setHeader('Content-Type', contentType);
     if (req.query.download === '1') {
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
     } else {
-      res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
+      res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`);
     }
     res.send(Buffer.from(upstream.data));
   } catch (error) {
@@ -2038,17 +2788,41 @@ app.post('/api/tasks/:projectId/tasks/:taskId/restart', authenticateToken, async
     return res.status(400).json({ success: false, message: '当前任务状态不支持重新开始制作' });
   }
 
+  const pointsConfig = getPointsConfig();
+  const restartCost = computeVideoGenerationCostByChars(countChargeableChars(task.revised_text || ''), pointsConfig);
+  const pointsCheck = ensureEnoughPoints(req.user.id, restartCost.finalCost);
+  if (!pointsCheck.ok) {
+    return res.status(400).json({ success: false, message: pointsCheck.message, code: 'INSUFFICIENT_POINTS' });
+  }
+
   resetDigitalHumanTaskForQueue(task);
   const digitalHumanConfig = getDigitalHumanConfig();
   await startQueuedDigitalHumanTasks(digitalHumanConfig, tasks);
   const projectStatus = persistDigitalHumanProjectState(projectId, req.user.id, tasks);
+  const updatedUser = deductUserPoints(req.user.id, restartCost.finalCost, {
+    action: 'video_restart',
+    title: '重新制作视频',
+    description: `重新制作片段消耗 ${restartCost.finalCost} 积分`,
+    projectId,
+    taskId: task.id,
+    metadata: {
+      chars: restartCost.chars,
+      units: restartCost.units
+    }
+  });
 
   res.json({
     success: true,
     data: {
       task: publicDigitalHumanTask(task),
       tasks: tasks.map(publicDigitalHumanTask),
-      projectStatus
+      projectStatus,
+      points: {
+        deducted: restartCost.finalCost,
+        remaining: Number(updatedUser?.points || 0),
+        chars: restartCost.chars,
+        units: restartCost.units
+      }
     },
     message: '任务已重新加入制作队列'
   });
@@ -2143,10 +2917,19 @@ app.get('/api/tasks/:projectId/tasks/sync', authenticateToken, async (req, res) 
 });
 
 // API测试端点
-app.post('/api/admin/test-api', authenticateToken, async (req, res) => {
-  const { config_type, provider, api_url, api_key, workflow_id, params } = req.body;
+app.post('/api/admin/test-api', authenticateToken, requireRole(['admin', 'superuser']), async (req, res) => {
+  const { config_type } = req.body || {};
+  const effectiveConfig = resolveAdminConfigInput(config_type, req.body || {});
+  const { provider, api_url, api_key, workflow_id, params } = effectiveConfig;
 
   try {
+    if (!config_type) {
+      return res.status(400).json({
+        success: false,
+        message: 'config_type 为必填项'
+      });
+    }
+
     // 根据配置类型模拟不同的API测试
     if (config_type === 'image') {
       // 对于图像API，我们模拟一个简单的健康检查
@@ -2297,7 +3080,7 @@ app.post('/api/admin/test-api', authenticateToken, async (req, res) => {
 });
 
 // API Config endpoints
-app.get('/api/admin/configs', authenticateToken, (req, res) => {
+app.get('/api/admin/configs', authenticateToken, requireRole(['admin', 'superuser']), (req, res) => {
   // Filter configs based on type if provided
   const type = req.query.type;
   let filteredConfigs = [...mockApiConfigs];
@@ -2308,11 +3091,11 @@ app.get('/api/admin/configs', authenticateToken, (req, res) => {
 
   res.json({
     success: true,
-    data: filteredConfigs
+    data: filteredConfigs.map(buildConfigPublicView)
   });
 });
 
-app.get('/api/admin/configs/:id', authenticateToken, (req, res) => {
+app.get('/api/admin/configs/:id', authenticateToken, requireRole(['admin', 'superuser']), (req, res) => {
   const id = parseInt(req.params.id);
   const config = mockApiConfigs.find(c => c.id === id);
 
@@ -2325,11 +3108,11 @@ app.get('/api/admin/configs/:id', authenticateToken, (req, res) => {
 
   res.json({
     success: true,
-    data: config
+    data: buildConfigPublicView(config)
   });
 });
 
-app.put('/api/admin/configs/:id', authenticateToken, (req, res) => {
+app.put('/api/admin/configs/:id', authenticateToken, requireRole(['admin', 'superuser']), (req, res) => {
   const id = parseInt(req.params.id);
   const configIndex = mockApiConfigs.findIndex(c => c.id === id);
 
@@ -2340,7 +3123,9 @@ app.put('/api/admin/configs/:id', authenticateToken, (req, res) => {
     });
   }
 
-  const { config_type, provider, api_url, api_key, workflow_id, params } = req.body;
+  const { config_type, provider, api_url, api_key, workflow_id, params } = req.body || {};
+  const incomingApiKey = typeof api_key === 'string' ? api_key.trim() : api_key;
+  const incomingWorkflowId = typeof workflow_id === 'string' ? workflow_id.trim() : workflow_id;
 
   // Update the config
   mockApiConfigs[configIndex] = {
@@ -2348,8 +3133,8 @@ app.put('/api/admin/configs/:id', authenticateToken, (req, res) => {
     config_type: config_type || mockApiConfigs[configIndex].config_type,
     provider: provider || mockApiConfigs[configIndex].provider,
     api_url: api_url || mockApiConfigs[configIndex].api_url,
-    api_key_encrypted: api_key || mockApiConfigs[configIndex].api_key_encrypted,
-    workflow_id: workflow_id || mockApiConfigs[configIndex].workflow_id,
+    api_key_encrypted: incomingApiKey ? incomingApiKey : mockApiConfigs[configIndex].api_key_encrypted,
+    workflow_id: incomingWorkflowId ? incomingWorkflowId : mockApiConfigs[configIndex].workflow_id,
     params: params || mockApiConfigs[configIndex].params,
     updated_at: new Date().toISOString()
   };
@@ -2359,12 +3144,12 @@ app.put('/api/admin/configs/:id', authenticateToken, (req, res) => {
 
   res.json({
     success: true,
-    data: mockApiConfigs[configIndex],
+    data: buildConfigPublicView(mockApiConfigs[configIndex]),
     message: '配置更新成功'
   });
 });
 
-app.post('/api/admin/configs', authenticateToken, (req, res) => {
+app.post('/api/admin/configs', authenticateToken, requireRole(['admin', 'superuser']), (req, res) => {
   const { config_type, provider, api_url, api_key, workflow_id, params } = req.body;
 
   // Create new config
@@ -2387,7 +3172,7 @@ app.post('/api/admin/configs', authenticateToken, (req, res) => {
 
   res.status(201).json({
     success: true,
-    data: newConfig,
+    data: buildConfigPublicView(newConfig),
     message: '配置创建成功'
   });
 });
@@ -2429,6 +3214,7 @@ app.listen(PORT, () => {
   console.log(`🔐 支持测试账户:`);
   console.log(`   - 用户: test@example.com / test123456`);
   console.log(`   - 管理员: admin@example.com / admin123456`);
+  console.log(`   - 超级用户: superuser@example.com / super123456`);
   console.log('');
 });
 

@@ -17,6 +17,7 @@ pnpm-debug.log*
 # Runtime uploads and generated assets
 uploads/
 backend/server/uploads/
+视频导出/
 
 # Local app settings
 .claude/
@@ -25,6 +26,10 @@ backend/server/uploads/
 config/api-configs.json
 config/projects.json
 config/audio-library.json
+config/users.json
+config/points-config.json
+config/points-ledger.json
+temp_js_check.js
 
 # Build outputs
 dist/

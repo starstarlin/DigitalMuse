@@ -140,8 +140,66 @@ function toReadableErrorMessage(value) {
     }
 }
 
+function maskSecret(value, { showStart = 4, showEnd = 2 } = {}) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    if (raw.length <= showStart + showEnd) return '*'.repeat(Math.max(raw.length, 4));
+    return `${raw.slice(0, showStart)}${'*'.repeat(Math.max(4, raw.length - showStart - showEnd))}${raw.slice(-showEnd)}`;
+}
+
+function maskApiKeyForDisplay(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    if (raw.includes(':')) {
+        const [accessKeyId, ...rest] = raw.split(':');
+        return `${maskSecret(accessKeyId, { showStart: 4, showEnd: 2 })}:${maskSecret(rest.join(':'), { showStart: 0, showEnd: 2 })}`;
+    }
+    return maskSecret(raw, { showStart: 4, showEnd: 4 });
+}
+
+function serializeConfig(config) {
+    const rawKey = String(config?.api_key_encrypted || '').trim();
+    return {
+        ...config,
+        api_key_encrypted: '',
+        has_api_key: !!rawKey,
+        api_key_mode: rawKey.includes(':') ? 'aksk' : (rawKey ? 'token' : 'none'),
+        api_key_masked: maskApiKeyForDisplay(rawKey)
+    };
+}
+
+async function getLatestConfigByType(configType) {
+    if (!configType) return null;
+    const result = await query(
+        `SELECT * FROM api_configs
+         WHERE config_type = $1
+         ORDER BY is_active DESC, created_at DESC
+         LIMIT 1`,
+        [configType]
+    );
+    return result.rows[0] || null;
+}
+
+function mergeConfigPayload(savedConfig, payload = {}) {
+    const saved = savedConfig && typeof savedConfig === 'object' ? savedConfig : {};
+    const rawApiKey = typeof payload.api_key === 'string' ? payload.api_key.trim() : payload.api_key;
+    const rawWorkflowId = typeof payload.workflow_id === 'string' ? payload.workflow_id.trim() : payload.workflow_id;
+
+    return {
+        config_type: payload.config_type || saved.config_type || '',
+        provider: payload.provider || saved.provider || '',
+        api_url: payload.api_url || saved.api_url || '',
+        api_key: rawApiKey ? rawApiKey : String(saved.api_key_encrypted || '').trim(),
+        workflow_id: rawWorkflowId ? rawWorkflowId : String(saved.workflow_id || '').trim(),
+        params: {
+            ...(saved.params || {}),
+            ...(payload.params || {})
+        }
+    };
+}
+
 router.use((req, res, next) => {
-    if (req.user.role !== 'admin') {
+    if (!['admin', 'superuser'].includes(req.user.role)) {
         return res.status(403).json({ success: false, message: '需要管理员权限' });
     }
     next();
@@ -244,7 +302,7 @@ router.get('/configs', async (req, res, next) => {
             values
         );
 
-        res.json({ success: true, data: result.rows });
+        res.json({ success: true, data: result.rows.map(serializeConfig) });
     } catch (error) {
         next(error);
     }
@@ -258,14 +316,17 @@ router.post('/configs', async (req, res, next) => {
             return res.status(400).json({ success: false, message: '配置类型和提供商为必填项' });
         }
 
+        const normalizedApiKey = typeof api_key === 'string' ? api_key.trim() : api_key;
+        const normalizedWorkflowId = typeof workflow_id === 'string' ? workflow_id.trim() : workflow_id;
+
         const result = await query(
             `INSERT INTO api_configs (config_type, provider, api_url, api_key_encrypted, workflow_id, params, is_active)
              VALUES ($1, $2, $3, $4, $5, $6, $7)
              RETURNING *`,
-            [config_type, provider, api_url, api_key || null, workflow_id || null, params || {}, is_active !== false]
+            [config_type, provider, api_url, normalizedApiKey || null, normalizedWorkflowId || null, params || {}, is_active !== false]
         );
 
-        res.status(201).json({ success: true, data: result.rows[0] });
+        res.status(201).json({ success: true, data: serializeConfig(result.rows[0]) });
     } catch (error) {
         next(error);
     }
@@ -275,6 +336,8 @@ router.put('/configs/:id', async (req, res, next) => {
     try {
         const { id } = req.params;
         const { provider, api_url, api_key, workflow_id, params, is_active } = req.body;
+        const rawApiKey = typeof api_key === 'string' ? api_key.trim() : api_key;
+        const rawWorkflowId = typeof workflow_id === 'string' ? workflow_id.trim() : workflow_id;
 
         const updates = [];
         const values = [];
@@ -282,8 +345,14 @@ router.put('/configs/:id', async (req, res, next) => {
 
         if (provider) { updates.push(`provider = $${paramCount++}`); values.push(provider); }
         if (api_url !== undefined) { updates.push(`api_url = $${paramCount++}`); values.push(api_url); }
-        if (api_key !== undefined) { updates.push(`api_key_encrypted = $${paramCount++}`); values.push(api_key || null); }
-        if (workflow_id !== undefined) { updates.push(`workflow_id = $${paramCount++}`); values.push(workflow_id || null); }
+        if (api_key !== undefined && rawApiKey) {
+            updates.push(`api_key_encrypted = $${paramCount++}`);
+            values.push(rawApiKey);
+        }
+        if (workflow_id !== undefined && rawWorkflowId) {
+            updates.push(`workflow_id = $${paramCount++}`);
+            values.push(rawWorkflowId);
+        }
         if (params !== undefined) { updates.push(`params = $${paramCount++}`); values.push(params); }
         if (is_active !== undefined) { updates.push(`is_active = $${paramCount++}`); values.push(is_active); }
 
@@ -301,7 +370,7 @@ router.put('/configs/:id', async (req, res, next) => {
             return res.status(404).json({ success: false, message: '配置不存在' });
         }
 
-        res.json({ success: true, data: result.rows[0] });
+        res.json({ success: true, data: serializeConfig(result.rows[0]) });
     } catch (error) {
         next(error);
     }
@@ -315,13 +384,16 @@ router.put('/configs/:id', async (req, res, next) => {
  * - 如果通了就返回 success:true，否则返回 success:false + 具体原因
  */
 router.post('/test-api', async (req, res) => {
-    const { config_type, provider, api_url, api_key, params, workflow_id } = req.body || {};
+    const { config_type } = req.body || {};
 
     if (!config_type) {
         return res.status(400).json({ success: false, message: 'config_type 为必填项' });
     }
 
     try {
+        const savedConfig = await getLatestConfigByType(config_type);
+        const { provider, api_url, api_key, params, workflow_id } = mergeConfigPayload(savedConfig, req.body || {});
+
         if (config_type === 'image') {
             if (!api_url || !api_key) {
                 return res.status(400).json({ success: false, message: '图像API需要 api_url 与 api_key' });

@@ -419,6 +419,74 @@ const DEFAULT_RUNNINGHUB_PARAMS = {
   frameBufferFrames: 50,
   frameBufferSeconds: 0
 };
+const DEFAULT_FRONTEND_API_CONFIGS = {
+  image: {
+    type:'即梦AI-图片生成4.6',
+    url:'https://visual.volcengineapi.com/',
+    key:'your-jimeng-api-key',
+    keyMasked:'',
+    hasServerKey:false,
+    keyMode:'none',
+    model:'jimeng_seedream46_cvtob',
+    width:1024,
+    height:1024,
+    scenePrompts: {
+      studio: '保留人物主体与面部不变，仅替换背景为：专业直播间，柔和灯光，现代简约风格。背景干净，无文字，无logo，无水印，高清摄影',
+      office: '保留人物主体与面部不变，仅替换背景为：现代简约办公室，专业商务氛围，自然柔光。背景干净，无文字，无logo，无水印，高清摄影',
+      classroom: '保留人物主体与面部不变，仅替换背景为：明亮教室，干净整洁，浅景深。背景干净，无文字，无logo，无水印，高清摄影',
+      mall: '保留人物主体与面部不变，仅替换背景为：现代商场，柔和灯光，背景虚化。背景干净，无文字，无logo，无水印，高清摄影',
+      custom: '保留人物主体与面部不变，仅替换背景为：{{custom}}。背景干净，无文字，无logo，无水印，高清摄影'
+    }
+  },
+  text: {
+    type:'DeepSeek',
+    url:'https://api.deepseek.com/chat/completions',
+    key:'',
+    keyMasked:'',
+    hasServerKey:false,
+    keyMode:'none',
+    model:'deepseek-v4-flash',
+    maxDuration:30,
+    minChars:50,
+    systemPrompt: DEFAULT_TEXT_SYSTEM_PROMPT,
+    userPromptTemplate: DEFAULT_TEXT_USER_PROMPT_TEMPLATE
+  },
+  digitalHuman: {
+    key:'RH-xxxxxxxxxxxx',
+    keyMasked:'',
+    hasServerKey:false,
+    keyMode:'none',
+    workflowId:'2059901507956465665',
+    ...DEFAULT_RUNNINGHUB_PARAMS
+  }
+};
+
+function cloneDefaultApiConfigs() {
+  return JSON.parse(JSON.stringify(DEFAULT_FRONTEND_API_CONFIGS));
+}
+
+function normalizeApiConfigs(input) {
+  const defaults = cloneDefaultApiConfigs();
+  const raw = input && typeof input === 'object' ? input : {};
+  return {
+    image: {
+      ...defaults.image,
+      ...(raw.image || {}),
+      scenePrompts: {
+        ...(defaults.image.scenePrompts || {}),
+        ...((raw.image && raw.image.scenePrompts) || {})
+      }
+    },
+    text: {
+      ...defaults.text,
+      ...(raw.text || {})
+    },
+    digitalHuman: {
+      ...defaults.digitalHuman,
+      ...(raw.digitalHuman || {})
+    }
+  };
+}
 
 const State = {
   currentPage: 'login',
@@ -458,56 +526,30 @@ const State = {
   isMergingVideos: false,
   mergeProgressText: '',
   selectedTaskIds: [],
+  // Points
+  pointsBalance: 0,
+  pointsPricing: null,
+  pointsConfigAdmin: null,
+  pointsLedger: [],
+  pointsLedgerLoading: false,
   // Admin
   adminPage: 'users',
-  adminUsers: [
-    {id:1,email:'admin@example.com',nickname:'管理员',role:'admin',status:'active',created:'2026-04-01',projects:12,tasks:45},
-    {id:2,email:'test@example.com',nickname:'测试用户',role:'user',status:'active',created:'2026-04-10',projects:3,tasks:8},
-    {id:3,email:'creator@example.com',nickname:'内容创作者',role:'user',status:'active',created:'2026-04-15',projects:7,tasks:22},
-    {id:4,email:'blocked@example.com',nickname:'已禁用户',role:'user',status:'disabled',created:'2026-04-18',projects:0,tasks:0},
-  ],
+  adminUsers: [],
   // Initialize API configs with saved values or defaults
   apiConfigs: (() => {
+    const defaults = cloneDefaultApiConfigs();
     // Try to load saved API configs from localStorage first
     const savedConfigs = localStorage.getItem('apiConfigs');
     if (savedConfigs) {
       try {
         const parsed = JSON.parse(savedConfigs);
-        return parsed;
+        return normalizeApiConfigs(parsed);
       } catch (e) {
         console.warn('Failed to parse saved API configs, using defaults:', e);
       }
     }
 
-    // Default values if no saved configs
-    return {
-      image: {
-        type:'即梦AI-图片生成4.6',
-        url:'https://visual.volcengineapi.com/',
-        key:'your-jimeng-api-key',
-        model:'jimeng_seedream46_cvtob',
-        width:1024,
-        height:1024,
-        scenePrompts: {
-          studio: '保留人物主体与面部不变，仅替换背景为：专业直播间，柔和灯光，现代简约风格。背景干净，无文字，无logo，无水印，高清摄影',
-          office: '保留人物主体与面部不变，仅替换背景为：现代简约办公室，专业商务氛围，自然柔光。背景干净，无文字，无logo，无水印，高清摄影',
-          classroom: '保留人物主体与面部不变，仅替换背景为：明亮教室，干净整洁，浅景深。背景干净，无文字，无logo，无水印，高清摄影',
-          mall: '保留人物主体与面部不变，仅替换背景为：现代商场，柔和灯光，背景虚化。背景干净，无文字，无logo，无水印，高清摄影',
-          custom: '保留人物主体与面部不变，仅替换背景为：{{custom}}。背景干净，无文字，无logo，无水印，高清摄影'
-        }
-      },
-      text: {
-        type:'DeepSeek',
-        url:'https://api.deepseek.com/chat/completions',
-        key:'sk-4636eded73b6498d8ae447ab0ec630e6',
-        model:'deepseek-v4-flash',
-        maxDuration:30,
-        minChars:50,
-        systemPrompt: DEFAULT_TEXT_SYSTEM_PROMPT,
-        userPromptTemplate: DEFAULT_TEXT_USER_PROMPT_TEMPLATE
-      },
-      digitalHuman: {key:'RH-xxxxxxxxxxxx',workflowId:'2059901507956465665',...DEFAULT_RUNNINGHUB_PARAMS},
-    };
+    return defaults;
   })(),
   workflowParams: {duration:25,min_resolution:768,expand_ratio:0.18,inference_steps:25,dynamic_scale:1.1,motion_scale:1.0,lip_sync_align:true,motion_smooth:true},
   // UI state
@@ -553,7 +595,7 @@ const imageViewerState = {
 const Users = {
   'test@example.com': {email:'test@example.com',password:'test123456',nickname:'测试用户',role:'user'},
   'admin@example.com': {email:'admin@example.com',password:'admin123456',nickname:'管理员',role:'admin'},
-  'superuser@example.com': {email:'superuser@example.com',password:'super123456',nickname:'超级用户',role:'admin'}, // 超级用户账户
+  'superuser@example.com': {email:'superuser@example.com',password:'super123456',nickname:'超级用户',role:'superuser'}, // 超级用户账户
 };
 
 /* ================================================================
@@ -562,26 +604,11 @@ const Users = {
 /**
  * 计算前端应该把 API 请求发到哪里。
  * 给小白的解释：
- * - 以前这里写死了 3001（mock-server），所以即使你把“即梦4.6”在真实后端配好了，也永远不会被调用到。
- * - 现在默认改为 3000（真实后端），同时允许你用 localStorage 覆盖（方便你切回 mock 调试）。
+ * - 优先尊重你手动保存的 API_BASE 覆盖值，方便本地联调不同后端。
+ * - 当页面跑在 8080/8081 这种“前端测试端口”时，默认走当前 origin 的 /api 代理。
+ * - 只有没有同源代理时，才回退到本机 3000 后端。
  */
 function resolveApiBase() {
-  try {
-    if (window.location && ['8080', '8081', ''].includes(window.location.port)) {
-      localStorage.removeItem('API_BASE_OVERRIDE');
-      localStorage.removeItem('API_BASE');
-      const localHost = window.location.hostname || '127.0.0.1';
-      return `${window.location.protocol}//${localHost}:3000/api`;
-    }
-  } catch (e) {
-    // ignore
-  }
-
-  const rawOverride =
-    localStorage.getItem('API_BASE_OVERRIDE') ||
-    localStorage.getItem('API_BASE') ||
-    '';
-
   const normalize = (base) => {
     const trimmed = String(base || '').trim().replace(/\/+$/, '');
     if (!trimmed) return '';
@@ -589,22 +616,22 @@ function resolveApiBase() {
     return `${trimmed}/api`;
   };
 
+  const rawOverride =
+    localStorage.getItem('API_BASE_OVERRIDE') ||
+    localStorage.getItem('API_BASE') ||
+    '';
   const override = normalize(rawOverride);
   if (override) return override;
 
   try {
     if (window.location && window.location.protocol.startsWith('http')) {
-      if (window.location.port === '3000') {
+      const localHost = window.location.hostname || '127.0.0.1';
+      if (['8080', '8081', ''].includes(window.location.port)) {
         return `${window.location.origin}/api`;
       }
-    }
-  } catch (e) {
-    // ignore
-  }
-
-  try {
-    if (window.location && window.location.protocol.startsWith('http')) {
-      const localHost = window.location.hostname || '127.0.0.1';
+      if (['3000', '3001'].includes(window.location.port)) {
+        return `${window.location.origin}/api`;
+      }
       return `${window.location.protocol}//${localHost}:3000/api`;
     }
   } catch (e) {
@@ -628,7 +655,7 @@ function escapeHtml(value) {
 }
 
 function saveAPIConfigsLocally(localOnly = false) {
-  localStorage.setItem(API_CONFIGS_STORAGE_KEY, JSON.stringify(State.apiConfigs));
+  localStorage.setItem(API_CONFIGS_STORAGE_KEY, JSON.stringify(normalizeApiConfigs(State.apiConfigs)));
   localStorage.setItem('apiConfigsSavedAt', new Date().toISOString());
   if (localOnly) {
     localStorage.setItem(API_CONFIGS_LOCAL_ONLY_KEY, '1');
@@ -660,6 +687,102 @@ function decodeSecretForDisplay(value) {
     v = decoded;
   }
   return v;
+}
+
+function hasStoredServerKey(config) {
+  return !!(config && (config.hasServerKey || config.has_api_key));
+}
+
+function buildKeyFieldHint(config, emptyHint = '留空则保持服务器已保存的密钥不变') {
+  if (!hasStoredServerKey(config)) return emptyHint;
+  return `服务器已保存：${config.keyMasked || '已配置'}。${emptyHint}`;
+}
+
+function hasUsableApiKey(config) {
+  return !!(String(config?.key || '').trim() || hasStoredServerKey(config));
+}
+
+function applyAdminConfigRecord(config) {
+  if (!config || typeof config !== 'object') return;
+
+  if (config.config_type === 'image') {
+    State.apiConfigs.image = {
+      ...State.apiConfigs.image,
+      id: config.id,
+      type: config.provider || State.apiConfigs.image.type,
+      url: config.api_url || '',
+      key: '',
+      keyMasked: config.api_key_masked || '',
+      hasServerKey: !!config.has_api_key,
+      keyMode: config.api_key_mode || 'none',
+      model: (config.params && config.params.model) ? config.params.model : (State.apiConfigs.image.model || DEFAULT_FRONTEND_API_CONFIGS.image.model),
+      scenePrompts: (config.params && (config.params.scene_prompts || config.params.scenePrompts))
+        ? { ...(DEFAULT_FRONTEND_API_CONFIGS.image.scenePrompts || {}), ...(config.params.scene_prompts || config.params.scenePrompts) }
+        : (State.apiConfigs.image.scenePrompts || DEFAULT_FRONTEND_API_CONFIGS.image.scenePrompts)
+    };
+    return;
+  }
+
+  if (config.config_type === 'text') {
+    State.apiConfigs.text = {
+      ...State.apiConfigs.text,
+      id: config.id,
+      type: config.provider || State.apiConfigs.text.type,
+      url: config.api_url || '',
+      key: '',
+      keyMasked: config.api_key_masked || '',
+      hasServerKey: !!config.has_api_key,
+      keyMode: config.api_key_mode || 'none',
+      model: (config.params && config.params.model) ? config.params.model : '',
+      maxDuration: (config.params && config.params.max_duration) ? config.params.max_duration : 30,
+      minChars: (config.params && config.params.min_chars) ? config.params.min_chars : 50,
+      systemPrompt: (config.params && config.params.system_prompt) ? config.params.system_prompt : DEFAULT_TEXT_SYSTEM_PROMPT,
+      userPromptTemplate: (config.params && config.params.user_prompt_template) ? config.params.user_prompt_template : DEFAULT_TEXT_USER_PROMPT_TEMPLATE
+    };
+    return;
+  }
+
+  if (config.config_type === 'digital_human') {
+    const params = config.params || {};
+    State.apiConfigs.digitalHuman = {
+      ...State.apiConfigs.digitalHuman,
+      id: config.id,
+      key: '',
+      keyMasked: config.api_key_masked || '',
+      hasServerKey: !!config.has_api_key,
+      keyMode: config.api_key_mode || 'none',
+      apiBaseUrl: params.api_base_url || DEFAULT_RUNNINGHUB_PARAMS.apiBaseUrl,
+      runMode: params.run_mode || DEFAULT_RUNNINGHUB_PARAMS.runMode,
+      workflowId: config.workflow_id || '',
+      concurrency: params.concurrency || DEFAULT_RUNNINGHUB_PARAMS.concurrency,
+      accessPassword: params.access_password || DEFAULT_RUNNINGHUB_PARAMS.accessPassword,
+      retainSeconds: params.retain_seconds || DEFAULT_RUNNINGHUB_PARAMS.retainSeconds,
+      instanceType: params.instance_type || DEFAULT_RUNNINGHUB_PARAMS.instanceType,
+      usePersonalQueue: !!params.use_personal_queue,
+      workflowFile: params.workflow_file || DEFAULT_RUNNINGHUB_PARAMS.workflowFile,
+      textNodeId: params.text_node_id || DEFAULT_RUNNINGHUB_PARAMS.textNodeId,
+      textFieldName: params.text_field_name || DEFAULT_RUNNINGHUB_PARAMS.textFieldName,
+      imageNodeId: params.image_node_id || DEFAULT_RUNNINGHUB_PARAMS.imageNodeId,
+      imageFieldName: params.image_field_name || DEFAULT_RUNNINGHUB_PARAMS.imageFieldName,
+      referenceAudioNodeId: params.reference_audio_node_id || DEFAULT_RUNNINGHUB_PARAMS.referenceAudioNodeId,
+      referenceAudioFieldName: params.reference_audio_field_name || DEFAULT_RUNNINGHUB_PARAMS.referenceAudioFieldName,
+      positivePromptNodeId: params.positive_prompt_node_id || DEFAULT_RUNNINGHUB_PARAMS.positivePromptNodeId,
+      positivePromptFieldName: params.positive_prompt_field_name || DEFAULT_RUNNINGHUB_PARAMS.positivePromptFieldName,
+      positivePromptTemplate: params.positive_prompt_template || DEFAULT_RUNNINGHUB_PARAMS.positivePromptTemplate,
+      videoOutputNodeId: params.video_output_node_id || DEFAULT_RUNNINGHUB_PARAMS.videoOutputNodeId,
+      audioOutputNodeId: params.audio_output_node_id || DEFAULT_RUNNINGHUB_PARAMS.audioOutputNodeId,
+      filenamePrefix: params.filename_prefix || DEFAULT_RUNNINGHUB_PARAMS.filenamePrefix,
+      videoNumFramesNodeId: params.video_num_frames_node_id || DEFAULT_RUNNINGHUB_PARAMS.videoNumFramesNodeId,
+      videoNumFramesFieldName: params.video_num_frames_field_name || DEFAULT_RUNNINGHUB_PARAMS.videoNumFramesFieldName,
+      frameCalcFps: params.frame_calc_fps || DEFAULT_RUNNINGHUB_PARAMS.frameCalcFps,
+      frameBufferFrames: params.frame_buffer_frames || DEFAULT_RUNNINGHUB_PARAMS.frameBufferFrames,
+      frameBufferSeconds: params.frame_buffer_seconds || DEFAULT_RUNNINGHUB_PARAMS.frameBufferSeconds,
+      defaultAudioOptions: Array.isArray(params.default_audio_options) ? params.default_audio_options : []
+    };
+    if (Array.isArray(params.default_audio_options)) {
+      State.workflowAudioOptions = params.default_audio_options;
+    }
+  }
 }
 
 /**
@@ -764,6 +887,109 @@ function clearToken() {
   localStorage.removeItem('token');
 }
 
+function currentUserRole() {
+  return String(State.user?.role || '');
+}
+
+function isAdminUser() {
+  return ['admin', 'superuser'].includes(currentUserRole());
+}
+
+function isSuperuser() {
+  return currentUserRole() === 'superuser';
+}
+
+function hasDiscountActive() {
+  return !!State.pointsPricing?.discount_enabled && Number(State.pointsPricing?.discount_rate || 1) < 1;
+}
+
+function getPricingValue(path, fallback = 0) {
+  const parts = String(path || '').split('.');
+  let cursor = State.pointsPricing || {};
+  for (const part of parts) {
+    cursor = cursor?.[part];
+  }
+  const value = Number(cursor);
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function getImageGenerationCost() {
+  return getPricingValue('image_generation_cost.final', 10);
+}
+
+function getTextAnalysisCost() {
+  return getPricingValue('text_analysis_cost.final', 10);
+}
+
+function getVideoUnitChars() {
+  return getPricingValue('video_generation.unit_chars', 8);
+}
+
+function getVideoUnitCost() {
+  return getPricingValue('video_generation.unit_cost_final', 10);
+}
+
+function estimateVideoGenerationCost() {
+  const chars = (State.segments || []).reduce((sum, seg) => sum + String(seg.revised || seg.revised_text || '').replace(/\s+/g, '').length, 0);
+  if (!chars) return getVideoUnitCost();
+  return Math.max(1, Math.ceil(chars / getVideoUnitChars())) * getVideoUnitCost();
+}
+
+function estimateVideoGenerationCostByText(text) {
+  const chars = String(text || '').replace(/\s+/g, '').length;
+  if (!chars) return getVideoUnitCost();
+  return Math.max(1, Math.ceil(chars / getVideoUnitChars())) * getVideoUnitCost();
+}
+
+function pointsButtonLabel(label, cost) {
+  return `${label}（${cost}积分）`;
+}
+
+function pointsPromoBadge() {
+  return hasDiscountActive() ? '<span style="position:absolute;top:-8px;right:-8px;background:#f43f5e;color:#fff;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700;box-shadow:0 8px 18px rgba(244,63,94,.28)">限时优惠</span>' : '';
+}
+
+function applyPointsFromPayload(payload) {
+  if (payload?.data?.user?.points !== undefined) {
+    State.pointsBalance = Number(payload.data.user.points || 0);
+    if (State.user) State.user.points = State.pointsBalance;
+  }
+  if (payload?.data?.pricing) {
+    State.pointsPricing = payload.data.pricing;
+  }
+  if (payload?.points?.remaining !== undefined) {
+    State.pointsBalance = Number(payload.points.remaining || 0);
+    if (State.user) State.user.points = State.pointsBalance;
+  }
+}
+
+function formatPointsDate(value) {
+  const date = new Date(value || '');
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function formatPointsAmount(amount) {
+  const value = Number(amount || 0);
+  return `${value > 0 ? '+' : ''}${value}`;
+}
+
+async function loadPointsLedger() {
+  State.pointsLedgerLoading = true;
+  const result = await apiRequest('/account/points-ledger?limit=50');
+  if (!result.success) {
+    throw new Error(result.message || '积分明细加载失败');
+  }
+  State.pointsLedger = Array.isArray(result.data?.records) ? result.data.records : [];
+  State.pointsLedgerLoading = false;
+  return State.pointsLedger;
+}
+
 async function apiRequest(endpoint, options = {}) {
   const url = `${API_BASE}${endpoint}`;
   const headers = {
@@ -806,6 +1032,8 @@ async function apiRequest(endpoint, options = {}) {
         clearToken();
         State.currentPage = 'login';
         State.user = null;
+        State.pointsLedger = [];
+        State.pointsLedgerLoading = false;
         showToast('登录已过期，请重新登录', 'error');
         render();
       }
@@ -854,6 +1082,23 @@ async function apiFetchBlob(endpoint, options = {}) {
   return response.blob();
 }
 
+function sanitizeDownloadFilenamePart(value, fallback = '片段') {
+  const cleaned = String(value || '')
+    .replace(/\s+/g, '')
+    .replace(/[\\/:*?"<>|#%&{}$!`'@+=]/g, '')
+    .trim();
+  return (cleaned || fallback).slice(0, 10);
+}
+
+function getTaskDownloadFilename(task, fallbackIndex = 0) {
+  const index = Number.isFinite(Number(task?.segmentIndex))
+    ? Number(task.segmentIndex) + 1
+    : Number(fallbackIndex || 0) + 1;
+  const order = String(Math.max(1, index)).padStart(2, '0');
+  const text = sanitizeDownloadFilenamePart(task?.text || task?.revised_text || task?.revised || '', '片段');
+  return `${order}_${text}.mp4`;
+}
+
 function buildTaskVideoUrl(projectId, taskId, options = {}) {
   const token = getToken();
   if (!token) {
@@ -875,6 +1120,9 @@ function buildTaskVideoUrl(projectId, taskId, options = {}) {
   url.searchParams.set('access_token', token);
   if (options.download) {
     url.searchParams.set('download', '1');
+  }
+  if (options.filename) {
+    url.searchParams.set('filename', options.filename);
   }
   return url.toString();
 }
@@ -951,6 +1199,44 @@ function loadVideoMetadata(video, src) {
   });
 }
 
+function waitForVideoReadyToDraw(video) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = 0;
+    const cleanup = () => {
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('canplay', onReady);
+      video.removeEventListener('error', fail);
+      clearTimeout(timer);
+    };
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+    const fail = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('片段视频解码失败'));
+    };
+    const onReady = () => {
+      requestAnimationFrame(() => finish());
+    };
+
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('canplay', onReady);
+    video.addEventListener('error', fail);
+    timer = setTimeout(() => {
+      if (video.readyState >= 2) finish();
+      else fail();
+    }, 8000);
+
+    if (video.readyState >= 2) onReady();
+  });
+}
+
 function waitForVideoEnded(video) {
   return new Promise((resolve, reject) => {
     const cleanup = () => {
@@ -999,7 +1285,7 @@ async function mergeCompletedTaskVideos() {
   renderCurrentStepContentOnly();
 
   const workbench = document.createElement('div');
-  workbench.style.cssText = 'position:fixed;left:-99999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+  workbench.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;overflow:hidden;pointer-events:none;z-index:0;';
   const video = document.createElement('video');
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -1017,6 +1303,8 @@ async function mergeCompletedTaskVideos() {
   video.playsInline = true;
   video.muted = false;
   video.volume = 1;
+  video.style.cssText = 'width:2px;height:2px;object-fit:contain;';
+  canvas.style.cssText = 'width:2px;height:2px;';
   workbench.appendChild(video);
   workbench.appendChild(canvas);
   document.body.appendChild(workbench);
@@ -1102,11 +1390,17 @@ async function mergeCompletedTaskVideos() {
       recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
     });
 
+    const drawCurrentVideoFrame = () => {
+      if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      }
+    };
+
     const drawFrame = () => {
       if (keepDrawing) {
-        if (video.readyState >= 2) {
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        }
+        drawCurrentVideoFrame();
         rafId = requestAnimationFrame(drawFrame);
       }
     };
@@ -1121,7 +1415,11 @@ async function mergeCompletedTaskVideos() {
       State.mergeProgressText = `正在合并第 ${index + 1}/${completedTasks.length} 段...`;
       renderCurrentStepContentOnly();
 
+      video.pause();
       await loadVideoMetadata(video, buildTaskVideoUrl(State.currentProject.id, task.id));
+      try { video.currentTime = 0; } catch (e) { /* ignore */ }
+      await waitForVideoReadyToDraw(video);
+      drawCurrentVideoFrame();
       if (audioContext && audioContext.state === 'suspended') {
         try { await audioContext.resume(); } catch (e) { /* ignore */ }
       }
@@ -1201,6 +1499,10 @@ async function loadAPIConfigs() {
     return;
   }
 
+  if (!isAdminUser()) {
+    return;
+  }
+
   try {
     const result = await apiRequest('/admin/configs', { method: 'GET' });
 
@@ -1209,64 +1511,7 @@ async function loadAPIConfigs() {
 
       // 更新状态中的配置
       configs.forEach(config => {
-        if (config.config_type === 'image') {
-          State.apiConfigs.image = {
-            id: config.id,
-            type: config.provider,
-            url: config.api_url || '',
-            key: config.api_key_encrypted || '',
-            model: (config.params && config.params.model) ? config.params.model : 'default-model',
-            scenePrompts: (config.params && (config.params.scene_prompts || config.params.scenePrompts)) ? (config.params.scene_prompts || config.params.scenePrompts) : (State.apiConfigs.image?.scenePrompts || {})
-          };
-        } else if (config.config_type === 'text') {
-          State.apiConfigs.text = {
-            id: config.id,
-            type: config.provider,
-            url: config.api_url || '',
-            key: config.api_key_encrypted || '',
-            model: (config.params && config.params.model) ? config.params.model : '',
-            maxDuration: (config.params && config.params.max_duration) ? config.params.max_duration : 30,
-            minChars: (config.params && config.params.min_chars) ? config.params.min_chars : 50,
-            systemPrompt: (config.params && config.params.system_prompt) ? config.params.system_prompt : DEFAULT_TEXT_SYSTEM_PROMPT,
-            userPromptTemplate: (config.params && config.params.user_prompt_template) ? config.params.user_prompt_template : DEFAULT_TEXT_USER_PROMPT_TEMPLATE
-          };
-        } else if (config.config_type === 'digital_human') {
-          const params = config.params || {};
-          State.apiConfigs.digitalHuman = {
-            id: config.id,
-            key: config.api_key_encrypted || '',
-            apiBaseUrl: params.api_base_url || DEFAULT_RUNNINGHUB_PARAMS.apiBaseUrl,
-            runMode: params.run_mode || DEFAULT_RUNNINGHUB_PARAMS.runMode,
-            workflowId: config.workflow_id || '',
-            concurrency: params.concurrency || DEFAULT_RUNNINGHUB_PARAMS.concurrency,
-            accessPassword: params.access_password || DEFAULT_RUNNINGHUB_PARAMS.accessPassword,
-            retainSeconds: params.retain_seconds || DEFAULT_RUNNINGHUB_PARAMS.retainSeconds,
-            instanceType: params.instance_type || DEFAULT_RUNNINGHUB_PARAMS.instanceType,
-            usePersonalQueue: !!params.use_personal_queue,
-            workflowFile: params.workflow_file || DEFAULT_RUNNINGHUB_PARAMS.workflowFile,
-            textNodeId: params.text_node_id || DEFAULT_RUNNINGHUB_PARAMS.textNodeId,
-            textFieldName: params.text_field_name || DEFAULT_RUNNINGHUB_PARAMS.textFieldName,
-            imageNodeId: params.image_node_id || DEFAULT_RUNNINGHUB_PARAMS.imageNodeId,
-            imageFieldName: params.image_field_name || DEFAULT_RUNNINGHUB_PARAMS.imageFieldName,
-            referenceAudioNodeId: params.reference_audio_node_id || DEFAULT_RUNNINGHUB_PARAMS.referenceAudioNodeId,
-            referenceAudioFieldName: params.reference_audio_field_name || DEFAULT_RUNNINGHUB_PARAMS.referenceAudioFieldName,
-            positivePromptNodeId: params.positive_prompt_node_id || DEFAULT_RUNNINGHUB_PARAMS.positivePromptNodeId,
-            positivePromptFieldName: params.positive_prompt_field_name || DEFAULT_RUNNINGHUB_PARAMS.positivePromptFieldName,
-            positivePromptTemplate: params.positive_prompt_template || DEFAULT_RUNNINGHUB_PARAMS.positivePromptTemplate,
-            videoOutputNodeId: params.video_output_node_id || DEFAULT_RUNNINGHUB_PARAMS.videoOutputNodeId,
-            audioOutputNodeId: params.audio_output_node_id || DEFAULT_RUNNINGHUB_PARAMS.audioOutputNodeId,
-            filenamePrefix: params.filename_prefix || DEFAULT_RUNNINGHUB_PARAMS.filenamePrefix,
-            videoNumFramesNodeId: params.video_num_frames_node_id || DEFAULT_RUNNINGHUB_PARAMS.videoNumFramesNodeId,
-            videoNumFramesFieldName: params.video_num_frames_field_name || DEFAULT_RUNNINGHUB_PARAMS.videoNumFramesFieldName,
-            frameCalcFps: params.frame_calc_fps || DEFAULT_RUNNINGHUB_PARAMS.frameCalcFps,
-            frameBufferFrames: params.frame_buffer_frames || DEFAULT_RUNNINGHUB_PARAMS.frameBufferFrames,
-            frameBufferSeconds: params.frame_buffer_seconds || DEFAULT_RUNNINGHUB_PARAMS.frameBufferSeconds,
-            defaultAudioOptions: Array.isArray(params.default_audio_options) ? params.default_audio_options : []
-          };
-          if (Array.isArray(params.default_audio_options)) {
-            State.workflowAudioOptions = params.default_audio_options;
-          }
-        }
+        applyAdminConfigRecord(config);
       });
 
       // 同时保存到localStorage
@@ -1338,7 +1583,7 @@ let documentClickBound = false;
    ================================================================ */
 function render() {
   // 在渲染前自动加载API配置（如果用户已登录且配置尚未加载）
-  if (State.user && !apiConfigsLoaded) {
+  if (State.user && isAdminUser() && !apiConfigsLoaded) {
     apiConfigsLoaded = true;
     // 不等待，让它在后台加载
     loadAPIConfigs().then(() => {
@@ -1494,11 +1739,14 @@ function renderLogin() {
    ================================================================ */
 function renderNav() {
   const initial = State.user ? State.user.nickname.charAt(0) : '?';
-  const isAdminUser = State.user && State.user.role === 'admin';
   return `<nav class="nav-header">
     <div class="nav-logo" data-action="goHome">DigitalMuse</div>
     <div class="nav-right">
-      ${isAdminUser ? `<div class="nav-admin-btn" data-action="goAdmin">管理后台</div>` : ''}
+      <div class="nav-user" data-action="openPointsLedger" title="查看积分明细" style="cursor:pointer">
+        <div class="nav-avatar" style="background:linear-gradient(135deg,#f59e0b,#f97316)">积</div>
+        <span class="nav-name">总积分 ${Number(State.pointsBalance || 0)}</span>
+      </div>
+      ${isAdminUser() ? `<div class="nav-admin-btn" data-action="goAdmin">管理后台</div>` : ''}
       <div class="nav-user" data-action="toggleDropdown" style="position:relative">
         <div class="nav-avatar">${initial}</div>
         <span class="nav-name">${State.user?State.user.nickname:''}</span>
@@ -1517,7 +1765,7 @@ function renderNav() {
 // 在关键页面加载时也确保配置是最新的
 function renderCurrentPage() {
   // 在渲染关键页面前加载API配置，但仅在配置未加载时才加载
-  if ((State.currentPage === 'create' || State.currentPage === 'dashboard') && !apiConfigsLoaded) {
+  if (isAdminUser() && (State.currentPage === 'create' || State.currentPage === 'dashboard') && !apiConfigsLoaded) {
     // 确保API配置已加载，使用setTimeout避免阻塞渲染
     setTimeout(async () => {
       if (State.user) {
@@ -1534,6 +1782,18 @@ function renderCurrentPage() {
     case 'create': return renderCreateFlow();
     case 'profile': return renderProfile();
     default: return renderDashboard();
+  }
+}
+
+function renderModalOnly() {
+  document.querySelectorAll('.modal-overlay').forEach(el => el.remove());
+  if (!State.showModal) return;
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = renderModal();
+  const modal = wrapper.firstElementChild;
+  if (modal) {
+    document.body.appendChild(modal);
+    bindEvents();
   }
 }
 
@@ -1761,8 +2021,8 @@ function renderStep1() {
     ${!State.uploadedImage ? `
     <div class="upload-zone" id="uploadZone" data-action="triggerUpload">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-      <h3>点击或拖拽上传照片</h3>
-      <p>支持 JPG、PNG 格式</p>
+      <h3>点击、拖拽或粘贴上传照片</h3>
+      <p>支持 JPG、PNG 格式，支持直接粘贴截图</p>
       <input type="file" id="fileInput" accept=".jpg,.jpeg,.png" style="display:none">
     </div>
     ` : ''}
@@ -1788,6 +2048,7 @@ function renderStep1() {
    STEP 2: SCENE
    ================================================================ */
 function renderStep2() {
+  const imageCost = getImageGenerationCost();
   const scenes = [
     {id:'skip',icon:'⏭️',label:'跳过(保持原图)'},
     {id:'office',icon:'🏢',label:'办公室场景'},
@@ -1885,8 +2146,8 @@ function renderStep2() {
         <button class="btn btn-ghost" data-action="saveDraft">保存草稿</button>
       </div>
       <div style="display:flex;gap:12px">
-        ${State.sceneGenerated ? `<button class="btn btn-ghost" data-action="regenerateScene">重新生成</button>` : ''}
-        ${!State.sceneGenerated && State.selectedScene && State.selectedScene !== 'skip' ? `<button class="btn btn-primary" data-action="generateScene" ${State.selectedScene==='custom'&&!State.customScene?'disabled':''}>生成场景</button>` : ''}
+        ${State.sceneGenerated ? `<div style="position:relative;display:inline-flex">${pointsPromoBadge()}<button class="btn btn-ghost" data-action="regenerateScene">${pointsButtonLabel('重新生成', imageCost)}</button></div>` : ''}
+        ${!State.sceneGenerated && State.selectedScene && State.selectedScene !== 'skip' ? `<div style="position:relative;display:inline-flex">${pointsPromoBadge()}<button class="btn btn-primary" data-action="generateScene" ${State.selectedScene==='custom'&&!State.customScene?'disabled':''}>${pointsButtonLabel('生成场景', imageCost)}</button></div>` : ''}
         ${State.selectedScene === 'skip' || State.sceneGenerated ? `<button class="btn btn-primary" data-action="nextStep">下一步</button>` : ''}
         ${!State.selectedScene ? `<button class="btn btn-primary" disabled>请选择场景</button>` : ''}
       </div>
@@ -1900,6 +2161,8 @@ function renderStep3() {
   const imgSrc = resolveMediaUrl(State.processedImage || State.uploadedImage || State.uploadedImageUrl || '');
   const imgPreviewKind = State.processedImage ? 'processed' : 'uploaded';
   const canStartDigitalHuman = State.selectedVoice === 'upload' && !!State.uploadedAudioUrl;
+  const textCost = getTextAnalysisCost();
+  const videoCost = estimateVideoGenerationCost();
   return `<div class="core-layout">
     <div class="preview-panel">
       <div class="preview-img" style="position: relative;">
@@ -1933,10 +2196,10 @@ function renderStep3() {
     </div>
 	    <div style="display:flex;gap:12px">
 	      ${State.segmentsGenerated ? `
-	        <button class="btn btn-ghost" data-action="aiCheck" ${!State.scriptText?'disabled':''}>重新分段</button>
-	        <button class="btn btn-primary" data-action="nextStep" ${!canStartDigitalHuman?'disabled':''}>开始制作</button>
+	        <div style="position:relative;display:inline-flex">${pointsPromoBadge()}<button class="btn btn-ghost" data-action="aiCheck" ${!State.scriptText?'disabled':''}>${pointsButtonLabel('重新分段', textCost)}</button></div>
+	        <div style="position:relative;display:inline-flex">${pointsPromoBadge()}<button class="btn btn-primary" data-action="nextStep" ${!canStartDigitalHuman?'disabled':''}>${pointsButtonLabel('开始制作', videoCost)}</button></div>
 	      ` : `
-	        <button class="btn btn-primary" data-action="aiCheck" ${!State.scriptText?'disabled':''}>AI校验并分段</button>
+	        <div style="position:relative;display:inline-flex">${pointsPromoBadge()}<button class="btn btn-primary" data-action="aiCheck" ${!State.scriptText?'disabled':''}>${pointsButtonLabel('AI校验并分段', textCost)}</button></div>
 	      `}
 	    </div>
 	  </div>`;
@@ -2017,6 +2280,9 @@ function renderStep4() {
   const selectedRunningOrQueued = selectedTasks.filter(t => ['running', 'queued'].includes(t.status)).length;
   const selectedRemoved = selectedTasks.filter(t => t.status === 'removed').length;
   const selectedRestartable = selectedTasks.filter(t => ['removed', 'stopped', 'failed'].includes(t.status)).length;
+  const selectedRestartableCost = selectedTasks
+    .filter(t => ['removed', 'stopped', 'failed'].includes(t.status))
+    .reduce((sum, t) => sum + estimateVideoGenerationCostByText(t.text), 0);
   const completed = activeTasks.filter(t=>t.status==='completed').length;
   const running = activeTasks.filter(t=>t.status==='running').length;
   const queued = activeTasks.filter(t=>t.status==='queued').length;
@@ -2100,15 +2366,15 @@ function renderStep4() {
           ` : ''}
           ${t.status==='failed' ? `
             <button class="btn btn-ghost" data-action="editTask" data-task-id="${t.id}">编辑</button>
-            <button class="btn btn-primary" data-action="restartTask" data-task-id="${t.id}">开始制作</button>
+            <button class="btn btn-primary" data-action="restartTask" data-task-id="${t.id}">${pointsButtonLabel('开始制作', estimateVideoGenerationCostByText(t.text))}</button>
           ` : ''}
           ${t.status==='stopped' ? `
             <button class="btn btn-ghost" data-action="editTask" data-task-id="${t.id}">编辑</button>
-            <button class="btn btn-primary" data-action="restartTask" data-task-id="${t.id}">开始制作</button>
+            <button class="btn btn-primary" data-action="restartTask" data-task-id="${t.id}">${pointsButtonLabel('开始制作', estimateVideoGenerationCostByText(t.text))}</button>
           ` : ''}
           ${removed ? `
             <button class="btn btn-ghost" data-action="restoreTask" data-task-id="${t.id}">恢复排队</button>
-            <button class="btn btn-primary" data-action="restartTask" data-task-id="${t.id}">开始制作</button>
+            <button class="btn btn-primary" data-action="restartTask" data-task-id="${t.id}">${pointsButtonLabel('开始制作', estimateVideoGenerationCostByText(t.text))}</button>
           ` : ''}
         </div>
       </div>
@@ -2174,7 +2440,7 @@ function renderStep4() {
           ${selectedRunningOrQueued > 0 ? `<button class="btn btn-danger" data-action="bulkTaskAction" data-bulk-action="stopSelected">停止选中(${selectedRunningOrQueued})</button>` : ''}
           ${selectedQueued > 0 ? `<button class="btn btn-ghost" data-action="bulkTaskAction" data-bulk-action="removeSelected">移出选中(${selectedQueued})</button>` : ''}
           ${selectedRemoved > 0 ? `<button class="btn btn-ghost" data-action="bulkTaskAction" data-bulk-action="restoreSelected">恢复选中(${selectedRemoved})</button>` : ''}
-          ${selectedRestartable > 0 ? `<button class="btn btn-primary" data-action="bulkTaskAction" data-bulk-action="restartSelected">开始制作选中(${selectedRestartable})</button>` : ''}
+          ${selectedRestartable > 0 ? `<button class="btn btn-primary" data-action="bulkTaskAction" data-bulk-action="restartSelected">${pointsButtonLabel(`开始制作选中(${selectedRestartable})`, selectedRestartableCost)}</button>` : ''}
         </div>
       </div>
     ` : ''}
@@ -2358,15 +2624,54 @@ function renderModal() {
       </div>
     </div>`;
   }
+  if (State.showModal === 'pointsLedger') {
+    const records = Array.isArray(State.pointsLedger) ? State.pointsLedger : [];
+    const content = State.pointsLedgerLoading
+      ? `<div style="padding:24px;text-align:center;color:var(--text-secondary)">正在加载积分明细...</div>`
+      : records.length
+        ? records.map(item => {
+            const amount = Number(item.amount || 0);
+            const isCredit = amount > 0;
+            return `<div style="display:grid;grid-template-columns:1fr auto;gap:12px;padding:14px 0;border-bottom:1px solid var(--bg-card-border)">
+              <div>
+                <div style="font-size:15px;font-weight:600;color:var(--text-primary)">${escapeHtml(item.title || '积分变动')}</div>
+                <div style="font-size:13px;color:var(--text-secondary);line-height:1.5;margin-top:4px">${escapeHtml(item.description || '')}</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:6px">${formatPointsDate(item.created_at)}${item.project_id ? ` · 项目 ${escapeHtml(String(item.project_id))}` : ''}</div>
+              </div>
+              <div style="text-align:right;min-width:88px">
+                <div style="font-size:18px;font-weight:800;color:${isCredit ? 'var(--accent-green)' : 'var(--accent-rose)'}">${formatPointsAmount(amount)}</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:6px">余额 ${Number(item.balance_after || 0)}</div>
+              </div>
+            </div>`;
+          }).join('')
+        : `<div style="padding:24px;text-align:center;color:var(--text-secondary)">还没有积分明细</div>`;
+    return `<div class="modal-overlay" data-action="closeModal">
+      <div class="modal" onclick="event.stopPropagation()" style="max-width:640px">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px">
+          <div>
+            <h3 style="margin-bottom:6px">积分明细</h3>
+            <div style="color:var(--text-secondary);font-size:14px">当前总积分 ${Number(State.pointsBalance || 0)}</div>
+          </div>
+          <button class="btn btn-ghost" data-action="refreshPointsLedger" style="padding:8px 14px">刷新</button>
+        </div>
+        <div style="max-height:56vh;overflow:auto;padding-right:4px">${content}</div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" data-action="closeModal">关闭</button>
+        </div>
+      </div>
+    </div>`;
+  }
   if (State.showModal === 'adminEditUser') {
     const u = State.adminEditingUser;
+    const superuser = isSuperuser();
     return `<div class="modal-overlay" data-action="closeModal">
       <div class="modal modal-admin" onclick="event.stopPropagation()">
         <h3 style="color:var(--admin-text)">编辑用户</h3>
         <div class="input-group" style="margin-bottom:14px"><label style="color:var(--admin-text-secondary)">邮箱</label><input class="input-admin" value="${u.email}" disabled></div>
         <div class="input-group" style="margin-bottom:14px"><label style="color:var(--admin-text-secondary)">昵称</label><input class="input-admin" id="adminEditNickname" value="${u.nickname}"></div>
+        <div class="input-group" style="margin-bottom:14px"><label style="color:var(--admin-text-secondary)">积分</label><input class="input-admin" id="adminEditPoints" type="number" min="0" value="${Number(u.points || 0)}" ${superuser ? '' : 'disabled'}></div>
         <div class="input-group" style="margin-bottom:14px"><label style="color:var(--admin-text-secondary)">角色</label>
-          <select class="input-admin" id="adminEditRole"><option value="user" ${u.role==='user'?'selected':''}>普通用户</option><option value="admin" ${u.role==='admin'?'selected':''}>管理员</option></select>
+          <select class="input-admin" id="adminEditRole" ${superuser ? '' : 'disabled'}><option value="user" ${u.role==='user'?'selected':''}>普通会员</option><option value="admin" ${u.role==='admin'?'selected':''}>管理员</option><option value="superuser" ${u.role==='superuser'?'selected':''}>超级用户</option></select>
         </div>
         <div class="modal-actions">
           <button class="btn-admin-ghost" data-action="closeModal">取消</button>
@@ -2382,10 +2687,12 @@ function renderModal() {
    ADMIN PAGES
    ================================================================ */
 function renderAdmin() {
+  const superuser = isSuperuser();
   return `<div class="admin-mobile-nav">
     <div class="admin-mobile-toggle" data-action="toggleAdminMobileMenu">☰ 菜单导航</div>
     <div class="admin-mobile-menu ${State.adminMobileMenuOpen?'':'hidden'}" id="adminMobileMenu">
       <a class="${State.adminPage==='users'?'active':''}" data-action="adminNav" data-page="users">用户管理</a>
+      ${superuser ? `<a class="${State.adminPage==='points'?'active':''}" data-action="adminNav" data-page="points">积分管理</a>` : ''}
       <div style="margin:10px 0 6px 0;color:var(--admin-text-secondary);font-size:12px;font-weight:600">API 配置</div>
       <a class="${State.adminPage==='api-image'?'active':''}" data-action="adminNav" data-page="api-image">图像生成 API</a>
       <a class="${State.adminPage==='api-text'?'active':''}" data-action="adminNav" data-page="api-text">文本校验 API</a>
@@ -2405,6 +2712,11 @@ function renderAdmin() {
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           用户管理
         </a>
+        ${superuser ? `
+        <a class="${State.adminPage==='points'?'active':''}" data-action="adminNav" data-page="points">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
+          积分管理
+        </a>` : ''}
         <div style="margin-top:16px;margin-bottom:8px;padding:0 12px;color:var(--admin-text-secondary);font-size:12px;font-weight:600">API 配置</div>
         <a class="${State.adminPage==='api-image'?'active':''}" data-action="adminNav" data-page="api-image" style="padding-left:12px">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.73z"/></svg>
@@ -2430,6 +2742,7 @@ function renderAdmin() {
     </div>
     <div class="admin-main">
       ${State.adminPage === 'users' ? renderAdminUsers() : ''}
+      ${State.adminPage === 'points' ? renderAdminPoints() : ''}
       ${(State.adminPage || '').startsWith('api') ? renderAdminAPI() : ''}
       ${State.adminPage === 'workflow' ? renderAdminWorkflow() : ''}
     </div>
@@ -2440,30 +2753,94 @@ function renderAdmin() {
 function renderAdminUsers() {
   const q = State.adminSearchQuery.toLowerCase();
   const filtered = State.adminUsers.filter(u => !q || u.email.toLowerCase().includes(q) || u.nickname.toLowerCase().includes(q));
+  const superuser = isSuperuser();
   return `<div class="admin-header"><h2>用户管理</h2></div>
+    ${superuser ? `
+      <div class="admin-card" style="margin-bottom:18px">
+        <h3 style="margin-bottom:14px">创建账号</h3>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+          <div class="input-group"><label>邮箱</label><input class="input-admin" id="adminCreateEmail" placeholder="name@example.com"></div>
+          <div class="input-group"><label>昵称</label><input class="input-admin" id="adminCreateNickname" placeholder="输入昵称"></div>
+          <div class="input-group"><label>密码</label><input class="input-admin" id="adminCreatePassword" type="password" placeholder="至少 6 位"></div>
+          <div class="input-group"><label>初始积分</label><input class="input-admin" id="adminCreatePoints" type="number" min="0" value="1000"></div>
+          <div class="input-group"><label>账号类型</label><select class="input-admin" id="adminCreateRole"><option value="user">普通会员</option><option value="admin">管理员</option></select></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:14px">
+          <button class="btn-admin" data-action="createAdminUser">创建账号</button>
+        </div>
+      </div>
+    ` : ''}
     <div class="admin-search">
       <input class="input-admin" placeholder="搜索邮箱或昵称..." data-bind="adminSearchQuery" value="${State.adminSearchQuery}">
     </div>
     <div class="admin-card" style="padding:0;overflow:hidden">
       <div class="admin-table-wrap">
       <table class="admin-table">
-        <thead><tr><th>用户</th><th>角色</th><th>状态</th><th>项目数</th><th>注册日期</th><th>操作</th></tr></thead>
+        <thead><tr><th>用户</th><th>角色</th><th>积分</th><th>状态</th><th>项目数</th><th>注册日期</th><th>操作</th></tr></thead>
         <tbody>
           ${filtered.map(u => `<tr>
             <td><div style="font-weight:500">${u.nickname}</div><div style="font-size:12px;color:var(--admin-text-secondary)">${u.email}</div></td>
-            <td><span class="admin-badge ${u.role==='admin'?'badge-admin':'badge-user'}">${u.role==='admin'?'管理员':'用户'}</span></td>
+            <td><span class="admin-badge ${u.role!=='user'?'badge-admin':'badge-user'}">${u.role==='superuser'?'超级用户':u.role==='admin'?'管理员':'普通会员'}</span></td>
+            <td>${Number(u.points || 0)}</td>
             <td><span class="admin-badge ${u.status==='active'?'badge-active':'badge-disabled'}">${u.status==='active'?'正常':'已禁用'}</span></td>
             <td>${u.projects}</td>
             <td>${u.created}</td>
             <td>
               <div style="display:flex;gap:8px;align-items:center">
-                <button class="admin-toggle ${u.status==='active'?'on':''}" data-action="toggleUserStatus" data-id="${u.id}"></button>
-                <button class="btn-admin-ghost" data-action="editAdminUser" data-id="${u.id}">编辑</button>
+                ${superuser ? `<button class="admin-toggle ${u.status==='active'?'on':''}" data-action="toggleUserStatus" data-id="${u.id}"></button>` : ''}
+                ${superuser ? `<button class="btn-admin-ghost" data-action="editAdminUser" data-id="${u.id}">编辑</button>` : ''}
               </div>
             </td>
           </tr>`).join('')}
         </tbody>
       </table>
+      </div>
+    </div>`;
+}
+
+function renderAdminPoints() {
+  const cfg = State.pointsConfigAdmin || {
+    image_generation_cost: 10,
+    text_analysis_cost: 10,
+    video_generation_unit_chars: 8,
+    video_generation_unit_cost: 10,
+    discount_enabled: false,
+    discount_rate: 1
+  };
+  const pricing = State.pointsPricing || {};
+  const discountPercent = Math.round((1 - Number(cfg.discount_rate || 1)) * 100);
+  return `<div class="admin-header"><h2>积分管理</h2></div>
+    <div class="admin-card">
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+        <div class="input-group"><label>图片生成基础扣分</label><input class="input-admin" id="pointsImageCost" type="number" min="0" value="${Number(cfg.image_generation_cost || 10)}"></div>
+        <div class="input-group"><label>文本分析基础扣分</label><input class="input-admin" id="pointsTextCost" type="number" min="0" value="${Number(cfg.text_analysis_cost || 10)}"></div>
+        <div class="input-group"><label>视频生成计费字数</label><input class="input-admin" id="pointsVideoUnitChars" type="number" min="1" value="${Number(cfg.video_generation_unit_chars || 8)}"></div>
+        <div class="input-group"><label>视频生成每单位扣分</label><input class="input-admin" id="pointsVideoUnitCost" type="number" min="0" value="${Number(cfg.video_generation_unit_cost || 10)}"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:220px 1fr;gap:14px;align-items:end;margin-top:18px">
+        <div class="input-group">
+          <label>开启折扣</label>
+          <select class="input-admin" id="pointsDiscountEnabled">
+            <option value="0" ${cfg.discount_enabled ? '' : 'selected'}>关闭</option>
+            <option value="1" ${cfg.discount_enabled ? 'selected' : ''}>开启</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label>折扣系数</label>
+          <input class="input-admin" id="pointsDiscountRate" type="number" min="0.01" max="1" step="0.01" value="${Number(cfg.discount_rate || 1)}">
+          <div style="font-size:12px;color:var(--admin-text-secondary)">${cfg.discount_enabled ? `当前折扣 ${discountPercent}% OFF，前端按钮会显示“限时优惠”角标。` : '折扣关闭时，按钮不显示优惠角标。'}</div>
+        </div>
+      </div>
+      <div class="admin-card" style="margin-top:18px;background:#f8fafc">
+        <h3 style="margin-bottom:12px">展示对比</h3>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+          <div><div style="font-size:12px;color:var(--admin-text-secondary)">图片生成</div><div style="margin-top:6px;font-weight:600">${getPricingValue('image_generation_cost.base', Number(cfg.image_generation_cost || 10))} → ${getPricingValue('image_generation_cost.final', Number(cfg.image_generation_cost || 10))} 积分</div></div>
+          <div><div style="font-size:12px;color:var(--admin-text-secondary)">文本分析</div><div style="margin-top:6px;font-weight:600">${getPricingValue('text_analysis_cost.base', Number(cfg.text_analysis_cost || 10))} → ${getPricingValue('text_analysis_cost.final', Number(cfg.text_analysis_cost || 10))} 积分</div></div>
+          <div><div style="font-size:12px;color:var(--admin-text-secondary)">视频生成</div><div style="margin-top:6px;font-weight:600">${getPricingValue('video_generation.unit_cost_base', Number(cfg.video_generation_unit_cost || 10))} → ${getPricingValue('video_generation.unit_cost_final', Number(cfg.video_generation_unit_cost || 10))} 积分 / ${Number(cfg.video_generation_unit_chars || 8)} 字</div></div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:18px">
+        <button class="btn-admin" data-action="savePointsConfig">保存积分配置</button>
       </div>
     </div>`;
 }
@@ -2491,6 +2868,10 @@ function renderAdminAPI() {
   const textSystemPrompt = c.text.systemPrompt || DEFAULT_TEXT_SYSTEM_PROMPT;
   const textUserPromptTemplate = c.text.userPromptTemplate || DEFAULT_TEXT_USER_PROMPT_TEMPLATE;
   const rh = {...DEFAULT_RUNNINGHUB_PARAMS, ...(c.digitalHuman || {})};
+  const imageAkSkHint = buildKeyFieldHint(c.image, '留空则保持服务器已保存的 AK/SK 不变');
+  const imageArkHint = buildKeyFieldHint(c.image, '留空则保持服务器已保存的方舟 API Key 不变');
+  const textKeyHint = buildKeyFieldHint(c.text, '留空则保持服务器已保存的 API Key 不变');
+  const rhKeyHint = buildKeyFieldHint(c.digitalHuman, '留空则保持服务器已保存的 RunningHub API Key 不变');
   const rhFps = Number(rh.frameCalcFps || DEFAULT_RUNNINGHUB_PARAMS.frameCalcFps) || 25;
   const rhBufferFrames = Number(rh.frameBufferFrames || DEFAULT_RUNNINGHUB_PARAMS.frameBufferFrames) || 0;
   const rhBufferSeconds = Number(rh.frameBufferSeconds || DEFAULT_RUNNINGHUB_PARAMS.frameBufferSeconds) || 0;
@@ -2509,9 +2890,9 @@ function renderAdminAPI() {
         <div class="input-group"><label style="color:var(--admin-text-secondary)">API 地址</label><input class="input-admin" id="imgUrl" value="${c.image.url}"></div>
         <div class="input-group"><label style="color:var(--admin-text-secondary)">Access Key ID</label><input class="input-admin" id="imgAk" value="${imgAk}"></div>
         <div class="input-group" style="position: relative;"><label style="color:var(--admin-text-secondary)">Secret Access Key</label>
-        <input class="input-admin" id="imgSk" type="password" value="${imgSk}"><span class="toggle-password" style="position: absolute; right: 10px; top: 38px; cursor: pointer; color: #64748b;" onclick="togglePasswordVisibility('imgSk')">👁️</span></div>
+        <input class="input-admin" id="imgSk" type="password" value="${imgSk}"><span class="toggle-password" style="position: absolute; right: 10px; top: 38px; cursor: pointer; color: #64748b;" onclick="togglePasswordVisibility('imgSk')">👁️</span><div style="font-size:12px;color:var(--admin-text-secondary);margin-top:6px">${escapeHtml(imageAkSkHint)}</div></div>
         <div class="input-group" style="grid-column:1/-1;position: relative;"><label style="color:var(--admin-text-secondary)">方舟 API Key（API 地址为 /api/v3/images/generations 时填写）</label>
-        <input class="input-admin" id="imgApiKey" type="password" value="${imgApiKey}"><span class="toggle-password" style="position: absolute; right: 10px; top: 38px; cursor: pointer; color: #64748b;" onclick="togglePasswordVisibility('imgApiKey')">👁️</span></div>
+        <input class="input-admin" id="imgApiKey" type="password" value="${imgApiKey}"><span class="toggle-password" style="position: absolute; right: 10px; top: 38px; cursor: pointer; color: #64748b;" onclick="togglePasswordVisibility('imgApiKey')">👁️</span><div style="font-size:12px;color:var(--admin-text-secondary);margin-top:6px">${escapeHtml(imageArkHint)}</div></div>
         <input id="imgKey" type="hidden" value="${c.image.key}">
         <div class="input-group"><label style="color:var(--admin-text-secondary)">req_key</label><input class="input-admin" id="imgModel" value="${c.image.model}"></div>
         <div class="input-group" style="grid-column:1/-1"><label style="color:var(--admin-text-secondary)">场景提示词（直播间）</label><textarea class="input-admin" id="scenePromptStudio" rows="2" placeholder="建议：描述背景即可，不要写品牌/水印/文字">${sp.studio || ''}</textarea></div>
@@ -2535,7 +2916,7 @@ function renderAdminAPI() {
         <div class="input-group"><label style="color:var(--admin-text-secondary)">模型 ID</label><input class="input-admin" id="textModel" value="${textModel}"></div>
         <div class="input-group"><label style="color:var(--admin-text-secondary)">API 地址</label><input class="input-admin" id="textUrl" value="${c.text.url}"></div>
         <div class="input-group" style="position: relative;"><label style="color:var(--admin-text-secondary)">API Key</label>
-        <input class="input-admin" id="textKey" type="password" value="${c.text.key}"><span class="toggle-password" style="position: absolute; right: 10px; top: 38px; cursor: pointer; color: #64748b;" onclick="togglePasswordVisibility('textKey')">👁️</span></div>
+        <input class="input-admin" id="textKey" type="password" value="${c.text.key}"><span class="toggle-password" style="position: absolute; right: 10px; top: 38px; cursor: pointer; color: #64748b;" onclick="togglePasswordVisibility('textKey')">👁️</span><div style="font-size:12px;color:var(--admin-text-secondary);margin-top:6px">${escapeHtml(textKeyHint)}</div></div>
         <div class="input-group"><label style="color:var(--admin-text-secondary)">单段最大时长(秒)</label><input class="input-admin" id="textMaxDur" type="number" value="${c.text.maxDuration}"></div>
         <div class="input-group"><label style="color:var(--admin-text-secondary)">最小分段字数</label><input class="input-admin" id="textMinChars" type="number" value="${c.text.minChars}"></div>
         <div class="input-group" style="grid-column:1/-1"><label style="color:var(--admin-text-secondary)">系统提示词</label><textarea class="input-admin" id="textSystemPrompt" rows="4">${escapeHtml(textSystemPrompt)}</textarea></div>
@@ -2552,7 +2933,7 @@ function renderAdminAPI() {
       <h3>数字人生成 API (RunningHub)</h3>
       <div class="admin-form-grid">
         <div class="input-group" style="position: relative;"><label style="color:var(--admin-text-secondary)">API Key</label>
-        <input class="input-admin" id="rhKey" type="password" value="${escapeHtml(rh.key)}"><span class="toggle-password" style="position: absolute; right: 10px; top: 38px; cursor: pointer; color: #64748b;" onclick="togglePasswordVisibility('rhKey')">👁️</span></div>
+        <input class="input-admin" id="rhKey" type="password" value="${escapeHtml(rh.key)}"><span class="toggle-password" style="position: absolute; right: 10px; top: 38px; cursor: pointer; color: #64748b;" onclick="togglePasswordVisibility('rhKey')">👁️</span><div style="font-size:12px;color:var(--admin-text-secondary);margin-top:6px">${escapeHtml(rhKeyHint)}</div></div>
         <div class="input-group"><label style="color:var(--admin-text-secondary)">API 地址</label><input class="input-admin" id="rhApiBaseUrl" value="${escapeHtml(rh.apiBaseUrl)}"></div>
         <div class="input-group"><label style="color:var(--admin-text-secondary)">运行模式</label><select class="input-admin" id="rhRunMode"><option value="webapp" ${rh.runMode==='webapp'?'selected':''}>WebApp（按官方文档）</option><option value="workflow" ${rh.runMode==='workflow'?'selected':''}>高级工作流</option></select></div>
         <div class="input-group"><label style="color:var(--admin-text-secondary)">WebApp ID / Workflow ID</label><input class="input-admin" id="rhWorkflow" value="${escapeHtml(rh.workflowId)}"></div>
@@ -2765,6 +3146,24 @@ function bindEvents() {
     });
     documentClickBound = true;
   }
+
+  if (!document.body.dataset.imagePasteBound) {
+    document.addEventListener('paste', handleImagePaste);
+    document.body.dataset.imagePasteBound = '1';
+  }
+}
+
+function bindGlobalActionFallback() {
+  if (document.body.dataset.globalActionFallbackBound === '1') return;
+  document.body.dataset.globalActionFallbackBound = '1';
+  document.addEventListener('click', e => {
+    const el = e.target?.closest?.('[data-action]');
+    if (!el) return;
+    if (el.dataset.action === 'renameProject' || el.tagName === 'SELECT') return;
+    if (el.dataset.noBubble === 'true') return;
+    e.preventDefault();
+    handleAction(el.dataset.action, el.dataset);
+  });
 }
 
 // Update login button state based on input values
@@ -3086,6 +3485,42 @@ function handleAction(action, data) {
       openSelectionConfirm('segments', 'deleteSegments', State.selectedSegmentIds);
       break;
 
+    case 'openPointsLedger':
+      (async () => {
+        State.showUserDropdown = false;
+        State.showModal = 'pointsLedger';
+        State.pointsLedgerLoading = true;
+        renderModalOnly();
+        try {
+          await loadPointsLedger();
+          renderModalOnly();
+        } catch (error) {
+          State.pointsLedgerLoading = false;
+          renderModalOnly();
+          showToast(error.message || '积分明细加载失败', 'error');
+        }
+      })();
+      break;
+
+    case 'refreshPointsLedger':
+      (async () => {
+        State.pointsLedgerLoading = true;
+        renderModalOnly();
+        try {
+          await loadAccountSummary();
+          await loadPointsLedger();
+          const pointsNode = document.querySelector('[data-action="openPointsLedger"] .nav-name');
+          if (pointsNode) pointsNode.textContent = `总积分 ${Number(State.pointsBalance || 0)}`;
+          renderModalOnly();
+          showToast('积分明细已刷新');
+        } catch (error) {
+          State.pointsLedgerLoading = false;
+          renderModalOnly();
+          showToast(error.message || '积分明细刷新失败', 'error');
+        }
+      })();
+      break;
+
     case 'toggleTaskSelection':
       toggleTaskSelection(data.taskId);
       renderCurrentStepContentOnly();
@@ -3127,6 +3562,8 @@ function handleAction(action, data) {
       State.showUserDropdown = false;
       // 异步加载API配置，不影响UI跳转
       loadAPIConfigs(); // 不等待，让它在后台加载
+      loadAdminUsers();
+      if (isSuperuser()) loadPointsConfig();
       render();
       break;
 
@@ -3142,6 +3579,10 @@ function handleAction(action, data) {
           await loadAPIConfigs();
           render();
         }, 100);
+      } else if (State.adminPage === 'users') {
+        loadAdminUsers().then(render);
+      } else if (State.adminPage === 'points' && isSuperuser()) {
+        loadPointsConfig().then(render);
       }
       render();
       break;
@@ -3453,8 +3894,9 @@ function handleAction(action, data) {
           break;
         }
         try {
-          const url = buildTaskVideoUrl(State.currentProject.id, task.id, { download: true });
-          triggerNativeDownload(url);
+          const filename = getTaskDownloadFilename(task, downloadIdx);
+          const url = buildTaskVideoUrl(State.currentProject.id, task.id, { download: true, filename });
+          triggerNativeDownload(url, filename);
           showToast(`第 ${downloadIdx + 1} 段视频开始下载`, 'success');
         } catch (error) {
           showToast(error.message || '视频下载失败', 'error');
@@ -3471,8 +3913,9 @@ function handleAction(action, data) {
         }
         try {
           completedTasks.forEach((task, idx) => {
-            const url = buildTaskVideoUrl(State.currentProject.id, task.id, { download: true });
-            setTimeout(() => triggerNativeDownload(url), idx * 500);
+            const filename = getTaskDownloadFilename(task, idx);
+            const url = buildTaskVideoUrl(State.currentProject.id, task.id, { download: true, filename });
+            setTimeout(() => triggerNativeDownload(url, filename), idx * 500);
           });
           showToast('已开始下载已完成视频', 'success');
         } catch (error) {
@@ -3531,7 +3974,7 @@ function handleAction(action, data) {
       State.showModal = null;
       State.previewImage = null;
       resetImageViewerState();
-      render();
+      renderModalOnly();
       break;
 
     // Admin actions
@@ -3547,16 +3990,77 @@ function handleAction(action, data) {
       break;
 
     case 'saveAdminUser':
-      const nn = document.getElementById('adminEditNickname').value;
-      const nr = document.getElementById('adminEditRole').value;
-      const idx = State.adminUsers.findIndex(u => u.id === State.adminEditingUser.id);
-      if (idx >= 0) {
-        State.adminUsers[idx].nickname = nn;
-        State.adminUsers[idx].role = nr;
-      }
-      State.showModal = null;
-      render();
-      showToast('用户信息已更新', 'success', true);
+      (async () => {
+        try {
+          const nn = document.getElementById('adminEditNickname').value;
+          const nr = document.getElementById('adminEditRole').value;
+          const np = document.getElementById('adminEditPoints').value;
+          const result = await apiRequest(`/admin/users/${State.adminEditingUser.id}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              nickname: nn,
+              role: nr,
+              points: np,
+              status: State.adminEditingUser.status
+            })
+          });
+          if (!result.success) throw new Error(result.message || '用户更新失败');
+          State.showModal = null;
+          await loadAdminUsers();
+          render();
+          showToast('用户信息已更新', 'success', true);
+        } catch (error) {
+          showToast(error.message || '用户更新失败', 'error', true);
+        }
+      })();
+      break;
+
+    case 'createAdminUser':
+      (async () => {
+        try {
+          const email = document.getElementById('adminCreateEmail')?.value?.trim();
+          const nickname = document.getElementById('adminCreateNickname')?.value?.trim();
+          const password = document.getElementById('adminCreatePassword')?.value || '';
+          const role = document.getElementById('adminCreateRole')?.value || 'user';
+          const points = document.getElementById('adminCreatePoints')?.value || '0';
+          const result = await apiRequest('/admin/users', {
+            method: 'POST',
+            body: JSON.stringify({ email, nickname, password, role, points })
+          });
+          if (!result.success) throw new Error(result.message || '创建账号失败');
+          await loadAdminUsers();
+          render();
+          showToast('账号创建成功', 'success', true);
+        } catch (error) {
+          showToast(error.message || '创建账号失败', 'error', true);
+        }
+      })();
+      break;
+
+    case 'savePointsConfig':
+      (async () => {
+        try {
+          const payload = {
+            image_generation_cost: document.getElementById('pointsImageCost')?.value,
+            text_analysis_cost: document.getElementById('pointsTextCost')?.value,
+            video_generation_unit_chars: document.getElementById('pointsVideoUnitChars')?.value,
+            video_generation_unit_cost: document.getElementById('pointsVideoUnitCost')?.value,
+            discount_enabled: document.getElementById('pointsDiscountEnabled')?.value === '1',
+            discount_rate: document.getElementById('pointsDiscountRate')?.value
+          };
+          const result = await apiRequest('/admin/points-config', {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          if (!result.success) throw new Error(result.message || '积分配置保存失败');
+          State.pointsConfigAdmin = result.data.config;
+          State.pointsPricing = result.data.pricing;
+          render();
+          showToast('积分配置已更新', 'success', true);
+        } catch (error) {
+          showToast(error.message || '积分配置保存失败', 'error', true);
+        }
+      })();
       break;
 
     case 'saveImageAPI':
@@ -3620,15 +4124,19 @@ async function doLogin() {
     
     if (result.success && result.data) {
       setToken(result.data.token);
+      apiConfigsLoaded = false;
       State.user = result.data.user;
-      State.isAdmin = result.data.user.role === 'admin';
+      State.isAdmin = ['admin', 'superuser'].includes(result.data.user.role);
       State.currentPage = 'dashboard';
       State.projects = [];
 
       await loadProjects();
+      await loadAccountSummary();
 
       // 在后台加载API配置（不阻塞UI）
-      loadAPIConfigs();
+      if (isAdminUser()) {
+        loadAPIConfigs();
+      }
 
       showToast('登录成功');
       render();
@@ -3650,31 +4158,6 @@ async function doLogin() {
 async function doTestLogin(email, password) {
   State.loginEmail = email;
   State.loginPassword = password;
-
-  try {
-    const result = await apiRequest('/auth/dev/test-login', {
-      method: 'POST',
-      body: JSON.stringify({ email })
-    });
-
-    if (result.success && result.data) {
-      setToken(result.data.token);
-      State.user = result.data.user;
-      State.isAdmin = result.data.user.role === 'admin';
-      State.currentPage = 'dashboard';
-      State.projects = [];
-
-      await loadProjects();
-      loadAPIConfigs();
-
-      showToast('登录成功');
-      render();
-      return;
-    }
-  } catch (e) {
-    // ignore and fallback
-  }
-
   await doLogin();
 }
 
@@ -3707,12 +4190,14 @@ async function doRegister() {
     
     if (result.success) {
       setToken(result.data.token);
+      apiConfigsLoaded = false;
       State.user = result.data.user;
       State.isAdmin = false;
       State.currentPage = 'dashboard';
       State.projects = [];
       
       await loadProjects();
+      await loadAccountSummary();
       
       showToast('注册成功');
       render();
@@ -3728,9 +4213,16 @@ async function doRegister() {
 
 async function doLogout() {
   clearToken();
+  apiConfigsLoaded = false;
   State.user = null;
   State.isAdmin = false;
   State.projects = [];
+  State.pointsBalance = 0;
+  State.pointsPricing = null;
+  State.pointsConfigAdmin = null;
+  State.pointsLedger = [];
+  State.pointsLedgerLoading = false;
+  State.adminUsers = [];
   State.currentPage = 'login';
   showToast('已退出登录');
   render();
@@ -3755,6 +4247,51 @@ async function loadProjects() {
   } catch (error) {
     console.error('加载项目失败:', error);
     State.projects = [];
+  }
+}
+
+async function loadAccountSummary() {
+  try {
+    const result = await apiRequest('/account/summary');
+    if (result.success && result.data) {
+      State.pointsBalance = Number(result.data.user?.points || 0);
+      State.pointsPricing = result.data.pricing || State.pointsPricing;
+      if (State.user) {
+        State.user = {
+          ...State.user,
+          ...result.data.user
+        };
+      }
+    }
+  } catch (error) {
+    console.error('加载账户积分失败:', error);
+  }
+}
+
+async function loadAdminUsers() {
+  try {
+    const result = await apiRequest('/admin/users');
+    if (result.success && Array.isArray(result.data)) {
+      State.adminUsers = result.data.map(user => ({
+        ...user,
+        created: user.created_at ? new Date(user.created_at).toISOString().split('T')[0] : ''
+      }));
+    }
+  } catch (error) {
+    console.error('加载后台用户失败:', error);
+    State.adminUsers = [];
+  }
+}
+
+async function loadPointsConfig() {
+  try {
+    const result = await apiRequest('/admin/points-config');
+    if (result.success && result.data) {
+      State.pointsConfigAdmin = result.data.config || null;
+      State.pointsPricing = result.data.pricing || State.pointsPricing;
+    }
+  } catch (error) {
+    console.error('加载积分配置失败:', error);
   }
 }
 
@@ -4062,10 +4599,45 @@ function handleFileDrop(e) {
   processImageFile(file);
 }
 
+function readImageDimensions(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth || img.width, height: img.naturalHeight || img.height });
+    img.onerror = () => reject(new Error('图片读取失败，请更换 JPG/PNG 图片后重试'));
+    img.src = dataUrl;
+  });
+}
+
+function handleImagePaste(e) {
+  const items = Array.from(e.clipboardData?.items || []);
+  const imageItem = items.find(item => item.kind === 'file' && /^image\/(png|jpeg|jpg)$/i.test(item.type));
+  if (!imageItem) return;
+
+  const file = imageItem.getAsFile();
+  if (!file) return;
+
+  e.preventDefault();
+  const ext = file.type.includes('png') ? 'png' : 'jpg';
+  const normalizedFile = new File([file], `pasted-image-${Date.now()}.${ext}`, { type: file.type });
+  processImageFile(normalizedFile);
+  showToast('已从剪贴板读取图片', 'success');
+}
+
 function processImageFile(file) {
   const reader = new FileReader();
   reader.onload = async (ev) => {
     const base64 = ev.target.result;
+    let dims;
+    try {
+      dims = await readImageDimensions(base64);
+    } catch (error) {
+      showToast(error.message || '图片读取失败', 'error');
+      return;
+    }
+    if ((dims.width || 0) < 512 || (dims.height || 0) < 512) {
+      showToast(`图片尺寸过小，当前为 ${dims.width}x${dims.height}，请上传至少 512x512 的人物照片`, 'error');
+      return;
+    }
     State.uploadedImage = base64;
     State.uploadedImageName = file.name;
     State.uploadedImageUrl = '';
@@ -4212,12 +4784,12 @@ function generateScene() {
       });
 
       // 验证API配置是否完整，如果不完整则强制加载
-      if (!State.apiConfigs.image || !State.apiConfigs.image.type || !State.apiConfigs.image.url || !State.apiConfigs.image.key) {
+      if (!State.apiConfigs.image || !State.apiConfigs.image.type || !State.apiConfigs.image.url || !hasUsableApiKey(State.apiConfigs.image)) {
         console.warn('API配置不完整，强制重新加载...');
         await loadAPIConfigs(); // 等待配置加载完成
 
         // 再次验证
-        if (!State.apiConfigs.image || !State.apiConfigs.image.type || !State.apiConfigs.image.url || !State.apiConfigs.image.key) {
+        if (!State.apiConfigs.image || !State.apiConfigs.image.type || !State.apiConfigs.image.url || !hasUsableApiKey(State.apiConfigs.image)) {
           throw new Error('API配置仍然不完整，请先在管理员页面配置API');
         }
 
@@ -4265,13 +4837,13 @@ function generateScene() {
           type: State.apiConfigs.image?.type,
           url: State.apiConfigs.image?.url,
           model: State.apiConfigs.image?.model,
-          key: State.apiConfigs.image?.key ? '***masked***' : 'undefined'  // Mask the API key in logs
+          key: hasUsableApiKey(State.apiConfigs.image) ? '***masked***' : 'undefined'  // Mask the API key in logs
         }
       });
 
       // Ensure we have a valid API config before sending
       const apiConfigToSend = State.apiConfigs.image;
-      if (!apiConfigToSend.type || !apiConfigToSend.url || !apiConfigToSend.key) {
+      if (!apiConfigToSend.type || !apiConfigToSend.url) {
         throw new Error('API配置信息不完整，无法进行场景生成');
       }
 
@@ -4313,6 +4885,7 @@ function generateScene() {
       console.log('场景生成响应:', result);
 
       if (result.success && result.data) {
+        applyPointsFromPayload(result.data);
         // 额外验证返回的图像URL是否有效
         const processedUrlRawList = Array.isArray(result.data.processed_image_urls)
           ? result.data.processed_image_urls.filter(Boolean)
@@ -4399,7 +4972,9 @@ function generateScene() {
         const finalBtn = document.querySelector('[data-action="generateScene"], [data-action="regenerateScene"]');
         if (finalBtn) {
           finalBtn.disabled = false;
-          finalBtn.innerHTML = finalBtn.dataset.action === 'regenerateScene' ? '重新生成' : '生成场景';
+          finalBtn.innerHTML = finalBtn.dataset.action === 'regenerateScene'
+            ? '重新生成'
+            : pointsButtonLabel('生成场景', getImageGenerationCost());
         }
         // 确保页面状态得到更新
         render();
@@ -4446,6 +5021,7 @@ function runAICheck() {
       });
       
       if (result.success && result.data) {
+        applyPointsFromPayload(result);
         State.segments = result.data.map(seg => ({
           id: seg.id,
           original: seg.original_text,
@@ -4470,7 +5046,7 @@ function runAICheck() {
     } finally {
       if (btn) { 
         btn.disabled = false; 
-        btn.innerHTML = State.segmentsGenerated ? '重新分段' : 'AI校验并分段';
+        btn.innerHTML = State.segmentsGenerated ? pointsButtonLabel('重新分段', getTextAnalysisCost()) : pointsButtonLabel('AI校验并分段', getTextAnalysisCost());
       }
       render();
     }
@@ -4526,7 +5102,9 @@ function startGeneration() {
       });
 
       if (result.success && result.data) {
-        State.tasks = result.data.map((t, i) => ({
+        applyPointsFromPayload(result.data);
+        const taskList = Array.isArray(result.data.tasks) ? result.data.tasks : [];
+        State.tasks = taskList.map((t, i) => ({
           id: t.id,
           text: t.revised_text || (State.segments[i] && State.segments[i].revised) || '',
           action: t.action_text || '',
@@ -4547,7 +5125,7 @@ function startGeneration() {
       showToast(error.message || '任务创建失败', 'error');
       console.error('任务创建错误:', error);
     } finally {
-      if (btn) { btn.disabled = false; btn.innerHTML = '开始制作'; }
+      if (btn) { btn.disabled = false; btn.innerHTML = pointsButtonLabel('开始制作', estimateVideoGenerationCost()); }
       render();
     }
   })();
@@ -4643,6 +5221,7 @@ async function mutateTaskQueue(action, idx) {
     if (!result.success) {
       throw new Error(result.message || '任务操作失败');
     }
+    applyPointsFromPayload(result.data);
     if (result.data?.tasks) {
       State.tasks = result.data.tasks.map(t => ({
         id: t.id,
@@ -4785,16 +5364,31 @@ function readRunningHubConfigFromForm() {
   return {key, workflowId, params};
 }
 
-function toggleUserStatus(id) {
-  const u = State.adminUsers.find(u => u.id === id);
-  if (u) {
-    u.status = u.status === 'active' ? 'disabled' : 'active';
+async function toggleUserStatus(id) {
+  const u = State.adminUsers.find(user => Number(user.id) === Number(id));
+  if (!u) return;
+  try {
+    const nextStatus = u.status === 'active' ? 'disabled' : 'active';
+    const result = await apiRequest(`/admin/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        nickname: u.nickname,
+        role: u.role,
+        points: u.points,
+        status: nextStatus
+      })
+    });
+    if (!result.success) throw new Error(result.message || '状态更新失败');
+    await loadAdminUsers();
     render();
-    showToast(`用户已${u.status==='active'?'启用':'禁用'}`, 'success', true);
+    showToast(`用户已${nextStatus === 'active' ? '启用' : '禁用'}`, 'success', true);
+  } catch (error) {
+    showToast(error.message || '状态更新失败', 'error', true);
   }
 }
 
 async function saveAPIConfig(type) {
+  try {
   let configData = {};
   let configId = null; // 如果已存在的配置项有ID，可以从之前获取的数据中获得
 
@@ -4816,6 +5410,10 @@ async function saveAPIConfig(type) {
       const accessKeyId = ak?.value?.trim() || '';
       const secretAccessKey = sk?.value || '';
       const combinedKey = arkApiKey || (accessKeyId && secretAccessKey ? `${accessKeyId}:${secretAccessKey}` : (k?.value || ''));
+      if (!u.value.trim()) throw new Error('请输入API URL');
+      if (!combinedKey.trim() && !hasStoredServerKey(State.apiConfigs.image)) {
+        throw new Error('请输入方舟 API Key，或输入 Access Key ID 和 Secret Access Key');
+      }
       if (k) k.value = combinedKey;
       const scenePrompts = {
         studio: spStudio?.value || '',
@@ -4824,7 +5422,15 @@ async function saveAPIConfig(type) {
         mall: spMall?.value || '',
         custom: spCustom?.value || ''
       };
-      State.apiConfigs.image = {id: State.apiConfigs.image?.id, type:'即梦AI-图片生成4.6',url:u.value,key:combinedKey,model:m?.value||'default-model',scenePrompts};
+      State.apiConfigs.image = {
+        ...State.apiConfigs.image,
+        id: State.apiConfigs.image?.id,
+        type:'即梦AI-图片生成4.6',
+        url:u.value,
+        key:combinedKey,
+        model:m?.value||'default-model',
+        scenePrompts
+      };
       configId = State.apiConfigs.image?.id || null;
 
       // 准备发送到后端的数据
@@ -4847,7 +5453,12 @@ async function saveAPIConfig(type) {
     const userPromptTemplate = document.getElementById('textUserPromptTemplate');
     if (t && u && k) {
       const textModel = modelInput?.value?.trim() || (t.value === 'DeepSeek' ? 'deepseek-v4-flash' : t.value);
+      if (!u.value.trim()) throw new Error('请输入API URL');
+      if (!k.value.trim() && !hasStoredServerKey(State.apiConfigs.text)) {
+        throw new Error('请输入API密钥');
+      }
       State.apiConfigs.text = {
+        ...State.apiConfigs.text,
         id: State.apiConfigs.text?.id,
         type:t.value,
         url:u.value,
@@ -4878,49 +5489,52 @@ async function saveAPIConfig(type) {
     }
   } else if (type === 'digitalHuman') {
     const {key, workflowId, params} = readRunningHubConfigFromForm();
-    if (key || workflowId) {
-      State.apiConfigs.digitalHuman = {
-        id: State.apiConfigs.digitalHuman?.id,
-        key,
-        workflowId,
-        apiBaseUrl: params.api_base_url,
-        runMode: params.run_mode,
-        concurrency: params.concurrency,
-        accessPassword: params.access_password,
-        retainSeconds: params.retain_seconds,
-        instanceType: params.instance_type,
-        usePersonalQueue: params.use_personal_queue,
-        workflowFile: params.workflow_file,
-        textNodeId: params.text_node_id,
-        textFieldName: params.text_field_name,
-        imageNodeId: params.image_node_id,
-        imageFieldName: params.image_field_name,
-        referenceAudioNodeId: params.reference_audio_node_id,
-        referenceAudioFieldName: params.reference_audio_field_name,
-        positivePromptNodeId: params.positive_prompt_node_id,
-        positivePromptFieldName: params.positive_prompt_field_name,
-        positivePromptTemplate: params.positive_prompt_template,
-        videoOutputNodeId: params.video_output_node_id,
-        audioOutputNodeId: params.audio_output_node_id,
-        filenamePrefix: params.filename_prefix,
-        videoNumFramesNodeId: params.video_num_frames_node_id,
-        videoNumFramesFieldName: params.video_num_frames_field_name,
-        frameCalcFps: params.frame_calc_fps,
-        frameBufferFrames: params.frame_buffer_frames,
-        frameBufferSeconds: params.frame_buffer_seconds
-      };
-      configId = State.apiConfigs.digitalHuman?.id || null;
-
-      // 准备发送到后端的数据
-      configData = {
-        config_type: 'digital_human',
-        provider: 'RunningHub',
-        api_url: params.api_base_url,
-        api_key: key,
-        workflow_id: workflowId,
-        params
-      };
+    if (!workflowId.trim()) throw new Error('请输入工作流ID');
+    if (!key.trim() && !hasStoredServerKey(State.apiConfigs.digitalHuman)) {
+      throw new Error('请输入API密钥');
     }
+    State.apiConfigs.digitalHuman = {
+      ...State.apiConfigs.digitalHuman,
+      id: State.apiConfigs.digitalHuman?.id,
+      key,
+      workflowId,
+      apiBaseUrl: params.api_base_url,
+      runMode: params.run_mode,
+      concurrency: params.concurrency,
+      accessPassword: params.access_password,
+      retainSeconds: params.retain_seconds,
+      instanceType: params.instance_type,
+      usePersonalQueue: params.use_personal_queue,
+      workflowFile: params.workflow_file,
+      textNodeId: params.text_node_id,
+      textFieldName: params.text_field_name,
+      imageNodeId: params.image_node_id,
+      imageFieldName: params.image_field_name,
+      referenceAudioNodeId: params.reference_audio_node_id,
+      referenceAudioFieldName: params.reference_audio_field_name,
+      positivePromptNodeId: params.positive_prompt_node_id,
+      positivePromptFieldName: params.positive_prompt_field_name,
+      positivePromptTemplate: params.positive_prompt_template,
+      videoOutputNodeId: params.video_output_node_id,
+      audioOutputNodeId: params.audio_output_node_id,
+      filenamePrefix: params.filename_prefix,
+      videoNumFramesNodeId: params.video_num_frames_node_id,
+      videoNumFramesFieldName: params.video_num_frames_field_name,
+      frameCalcFps: params.frame_calc_fps,
+      frameBufferFrames: params.frame_buffer_frames,
+      frameBufferSeconds: params.frame_buffer_seconds
+    };
+    configId = State.apiConfigs.digitalHuman?.id || null;
+
+    // 准备发送到后端的数据
+    configData = {
+      config_type: 'digital_human',
+      provider: 'RunningHub',
+      api_url: params.api_base_url,
+      api_key: key,
+      workflow_id: workflowId,
+      params
+    };
   }
 
   // 发送配置到后端API
@@ -4946,6 +5560,9 @@ async function saveAPIConfig(type) {
       }
 
       if (result.success) {
+        if (result.data) {
+          applyAdminConfigRecord(result.data);
+        }
         saveAPIConfigsLocally(false);
         showToast('配置已保存到本地并同步到服务器', 'success', true);
       } else {
@@ -4958,6 +5575,10 @@ async function saveAPIConfig(type) {
   } else {
     saveAPIConfigsLocally(true);
     showToast('配置已保存', 'success', true);
+  }
+  } catch (error) {
+    console.error('准备API配置失败:', error);
+    showToast(error.message || '配置校验失败', 'error', true);
   }
 }
 
@@ -4998,7 +5619,7 @@ async function testAPIConfig(type) {
       const accessKeyId = ak?.value?.trim() || '';
       const secretAccessKey = sk?.value || '';
       const combinedKey = arkApiKey || (accessKeyId && secretAccessKey ? `${accessKeyId}:${secretAccessKey}` : (k?.value || ''));
-      if (!combinedKey.trim()) throw new Error('请输入方舟 API Key，或输入 Access Key ID 和 Secret Access Key');
+      if (!combinedKey.trim() && !hasStoredServerKey(State.apiConfigs.image)) throw new Error('请输入方舟 API Key，或输入 Access Key ID 和 Secret Access Key');
       if (k) k.value = combinedKey;
 
       configData = {
@@ -5039,7 +5660,7 @@ async function testAPIConfig(type) {
       if (!u.value.trim()) {
         throw new Error('请输入API URL');
       }
-      if (!k.value.trim()) {
+      if (!k.value.trim() && !hasStoredServerKey(State.apiConfigs.text)) {
         throw new Error('请输入API密钥');
       }
 
@@ -5063,7 +5684,7 @@ async function testAPIConfig(type) {
       const {key, workflowId, params} = readRunningHubConfigFromForm();
 
       // 验证必填字段
-      if (!key.trim()) {
+      if (!key.trim() && !hasStoredServerKey(State.apiConfigs.digitalHuman)) {
         throw new Error('请输入API密钥');
       }
       if (!workflowId.trim()) {
@@ -5137,6 +5758,7 @@ function saveWorkflowParams() {
 /* ================================================================
    INIT
    ================================================================ */
+bindGlobalActionFallback();
 render();
 </script>
 </body>
